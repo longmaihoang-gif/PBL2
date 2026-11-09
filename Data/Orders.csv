@@ -1,3 +1,8 @@
 OrderID,UID,CustomerName,OrderDate,TotalAmount,ItemsSummary
 ORD1001,1003,Nguyen Van A,2024-03-25 09:15,520000,FOOD-001x2;ELEC-001x1
 ORD1002,1002,Tran Van B,2024-03-25 10:45,35000,FOOD-001x1
+ORD1003,1002,Tran Van B,2026-11-08 22:25,15000,Banh Mi Sandwich (x1)
+ORD1004,1002,Tran Van B,2026-11-09 09:04,175000,Sua Tuoi Vinamilk (x5)
+ORD1005,1002,Tran Van B,2026-11-09 09:13,45000,Banh Mi Sandwich (x3)
+ORD1006,1004,Le Van Bay,2026-11-09 10:30,300000,Nuoc giat Omo (x1); Nuoc giat Omo (x1); Nuoc giat Omo (x1); Nuoc giat Omo (x1); Nuoc giat Omo (x1)
+ORD1007,1003,Nguyen Van A,2026-11-09 10:36,215000,Trung Ga Ba Huan (x6); Sua Tuoi Vinamilk (x1)

@@ -1,4 +1,5 @@
 UID,Username,Password,FullName,Role,Balance
-1002,nhanvien1,123456,Tran Van B,1,200000
-1001,admin,admin123,Quan Tri Vien,0,1600000
-1003,khachhang1,123456,Nguyen Van A,1,500000
+1001,admin,admin123,Quan Tri Vien,0,5000000
+1003,khachhang1,qưerty,Nguyen Van A,1,785000
+1002,khachhang2,123456,Tran Van B,1,1000000
+1004,Le Van Bay,7777777,Le Van Bay,1,200000

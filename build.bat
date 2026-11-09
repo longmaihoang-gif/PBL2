@@ -1,21 +1,23 @@
 @echo off
+set "PATH=C:\Windows\System32;C:\Windows;C:\Windows\System32\Wbem;%PATH%"
 chcp 65001 > nul
-title PBL2 - He Thong Quan Ly Cua Hang & Ban Hang (ImGui GUI)
+title PBL2 - He Thong Quan Ly Cua Hang ^& Ban Hang (ImGui GUI)
 color 0A
 
 echo ============================================================
 echo   [BUILD] DANG BIEN DICH DU AN PBL2 (C++17 + ImGui + GLFW)
 echo ============================================================
 
-:: 1. Kiem tra trinh bien dich g++
-if exist "C:\msys64\mingw64\bin\g++.exe" (
-    set "PATH=C:\msys64\mingw64\bin;%PATH%"
-)
+:: 1. Kiem tra va tu dong bo sung duong dan g++
+if exist "C:\msys64\mingw64\bin\g++.exe" set "PATH=C:\msys64\mingw64\bin;%PATH%"
+if exist "C:\msys64\ucrt64\bin\g++.exe" set "PATH=C:\msys64\ucrt64\bin;%PATH%"
+if exist "C:\w64devkit\bin\g++.exe" set "PATH=C:\w64devkit\bin;%PATH%"
+
 where g++ >nul 2>nul
 if %ERRORLEVEL% neq 0 (
     color 0C
-    echo [ERROR] Khong tim thay trinh bien dich 'g++' trong PATH!
-    echo Vui long cai dat MinGW-w64 hoac them g++ vao bien moi truong.
+    echo [ERROR] Khong tim thay trinh bien dich 'g++' ho tro C++17!
+    echo Vui long kiem tra lai duong dan MinGW tren may.
     pause
     exit /b 1
 )
@@ -30,11 +32,11 @@ if not exist "bin" mkdir "bin"
 
 if exist "Libraries\glfw-3.4.bin.WIN64\lib-mingw-w64\glfw3.dll" (
     copy /y "Libraries\glfw-3.4.bin.WIN64\lib-mingw-w64\glfw3.dll" "bin\" > nul
-    copy /y "Libraries\glfw-3.4.bin.WIN64\lib-mingw-w64\glfw3.dll" ".\" > nul
+    copy /y "Libraries\glfw-3.4.bin.WIN64\lib-mingw-w64\glfw3.dll" "." > nul
 )
 if exist "Libraries\glfw3.dll" (
     copy /y "Libraries\glfw3.dll" "bin\" > nul
-    copy /y "Libraries\glfw3.dll" ".\" > nul
+    copy /y "Libraries\glfw3.dll" "." > nul
 )
 if exist "Libraries\tahoma.ttf" (
     copy /y "Libraries\tahoma.ttf" "bin\" > nul
@@ -63,7 +65,7 @@ g++ -std=gnu++17 -finput-charset=utf-8 -fexec-charset=utf-8 ^
     -I Libraries/imgui-master/backends ^
     -I Libraries/glfw-3.4.bin.WIN64/include ^
     -L Libraries/glfw-3.4.bin.WIN64/lib-mingw-w64 ^
-    -lglfw3 -lopengl32 -lgdi32 ^
+    -lglfw3 -lopengl32 -lgdi32 -lshell32 ^
     -o bin/app.exe
 
 :: 5. Kiem tra ket qua bien dich

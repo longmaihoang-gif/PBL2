@@ -35,27 +35,26 @@ string OrderManager::GetCurrentDateTime() {
     return string(buffer);
 }
 
-// So sanh ngay dinh dang YYYY-MM-DD bang tim vi tri dau '-'
+// Kiem tra chuoi ngay co dung chuan YYYY-MM-DD hay khong (Tranh throw exception)
+static bool IsValidDatePrefixSafe(const string& s) {
+    if (s.length() < 10) return false;
+    if (s[4] != '-' || s[7] != '-') return false;
+    for (int i = 0; i < 10; i++) {
+        if (i == 4 || i == 7) continue;
+        if (s[i] < '0' || s[i] > '9') return false;
+    }
+    return true;
+}
+
+// So sanh ngay dinh dang YYYY-MM-DD an toan tuyet doi, khong dung stoi
 bool OrderManager::IsDateBeforeOrEqual(const string& d1, const string& d2) {
-    int dash1A = (int)d1.find('-');
-    int dash2A = (int)d1.rfind('-');
-    int dash1B = (int)d2.find('-');
-    int dash2B = (int)d2.rfind('-');
+    if (!IsValidDatePrefixSafe(d1) || !IsValidDatePrefixSafe(d2)) {
+        return false;
+    }
 
-    if (dash1A == (int)string::npos || dash2A == (int)string::npos || dash1A == dash2A) return false;
-    if (dash1B == (int)string::npos || dash2B == (int)string::npos || dash1B == dash2B) return false;
-
-    int y1 = stoi(d1.substr(0, dash1A));
-    int m1 = stoi(d1.substr(dash1A + 1, dash2A - dash1A - 1));
-    int day1 = stoi(d1.substr(dash2A + 1));
-
-    int y2 = stoi(d2.substr(0, dash1B));
-    int m2 = stoi(d2.substr(dash1B + 1, dash2B - dash1B - 1));
-    int day2 = stoi(d2.substr(dash2B + 1));
-
-    if (y1 != y2) return y1 < y2;
-    if (m1 != m2) return m1 < m2;
-    return day1 <= day2;
+    string date1 = d1.substr(0, 10);
+    string date2 = d2.substr(0, 10);
+    return date1 <= date2;
 }
 
 // Kiem tra ngay co nam trong khoang [fromDate, toDate]

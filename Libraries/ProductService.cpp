@@ -81,35 +81,25 @@ vector<ShopItem*> ProductService::GetLowStockProducts(int threshold) {
     return result;
 }
 
-// So sanh ngay han dung linh hoat bang cach tim vi tri dau '-'
+// Kiem tra chuoi ngay co dung chuan YYYY-MM-DD hay khong (Tranh throw exception ngoai y muon)
+static bool IsValidDateFormatSafe(const string& s) {
+    if (s.length() != 10) return false;
+    if (s[4] != '-' || s[7] != '-') return false;
+    for (int i = 0; i < 10; i++) {
+        if (i == 4 || i == 7) continue;
+        if (s[i] < '0' || s[i] > '9') return false;
+    }
+    return true;
+}
+
+// So sanh ngay han dung linh hoat, an toan tuyet doi va khong nem exception
 bool ProductService::IsDateExpiredOrNear(const string& expiryDate, const string& alertDate) {
-    if (expiryDate == "-" || alertDate == "-") {
+    if (!IsValidDateFormatSafe(expiryDate) || !IsValidDateFormatSafe(alertDate)) {
         return false;
     }
 
-    int dash1A = (int)expiryDate.find('-');
-    int dash2A = (int)expiryDate.rfind('-');
-    int dash1B = (int)alertDate.find('-');
-    int dash2B = (int)alertDate.rfind('-');
-
-    if (dash1A == (int)string::npos || dash2A == (int)string::npos || dash1A == dash2A) {
-        return false;
-    }
-    if (dash1B == (int)string::npos || dash2B == (int)string::npos || dash1B == dash2B) {
-        return false;
-    }
-
-    int y1 = stoi(expiryDate.substr(0, dash1A));
-    int m1 = stoi(expiryDate.substr(dash1A + 1, dash2A - dash1A - 1));
-    int d1 = stoi(expiryDate.substr(dash2A + 1));
-
-    int y2 = stoi(alertDate.substr(0, dash1B));
-    int m2 = stoi(alertDate.substr(dash1B + 1, dash2B - dash1B - 1));
-    int d2 = stoi(alertDate.substr(dash2B + 1));
-
-    if (y1 != y2) return y1 < y2;
-    if (m1 != m2) return m1 < m2;
-    return d1 <= d2;
+    // Do chuoi theo chuan YYYY-MM-DD co dinh do dai, phep so sanh chuoi tuong duong so sanh thoi gian ISO 8601
+    return expiryDate <= alertDate;
 }
 
 // Thuat toan canh bao thuc pham can date hoac da qua han so voi alertDate

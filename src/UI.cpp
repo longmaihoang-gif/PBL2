@@ -7,9 +7,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <ctime>
+#include <climits>
 
 #ifdef _WIN32
 #include <windows.h>
+#include <shellapi.h>
 #define GLFW_EXPOSE_NATIVE_WIN32
 #endif
 
@@ -70,6 +72,46 @@ string FormatMoney(unsigned long long amount) {
         }
     }
     return res + " đ";
+}
+
+// Kiem tra dinh dang ngay chuan ISO 8601: YYYY-MM-DD (VD: 2024-03-01) va kiem tra lich thuc te
+bool IsValidDateFormat(const char* s) {
+    if (s == nullptr || strlen(s) != 10) return false;
+    if (s[4] != '-' || s[7] != '-') return false;
+    for (int i = 0; i < 10; i++) {
+        if (i == 4 || i == 7) continue;
+        if (s[i] < '0' || s[i] > '9') return false;
+    }
+
+    // Tach nam, thang, ngay
+    int year = (s[0] - '0') * 1000 + (s[1] - '0') * 100 + (s[2] - '0') * 10 + (s[3] - '0');
+    int month = (s[5] - '0') * 10 + (s[6] - '0');
+    int day = (s[8] - '0') * 10 + (s[9] - '0');
+
+    if (year < 1 || year > 9999) return false;
+    if (month < 1 || month > 12) return false;
+
+    // Mang tra cuu so ngay toi da cua 12 thang trong nam
+    const int maxDays[13] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    int maxD = maxDays[month];
+
+    // Xy ly nam nhuan cho thang 2
+    if (month == 2 && ((year % 400 == 0) || (year % 4 == 0 && year % 100 != 0))) {
+        maxD = 29;
+    }
+
+    if (day < 1 || day > maxD) return false;
+
+    return true;
+}
+
+// Lay ngay hien tai theo he thong dinh dang YYYY-MM-DD
+string GetCurrentDateString() {
+    time_t now = time(nullptr);
+    tm* ltm = localtime(&now);
+    char buf[32];
+    strftime(buf, sizeof(buf), "%Y-%m-%d", ltm);
+    return string(buf);
 }
 
 // Thiết lập giao diện màu tối (Dark Theme) hiện đại, chuyên nghiệp
@@ -133,7 +175,7 @@ static ImVec4 loginStatusColor = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
 static char regFullName[128] = "";
 static char regUser[64] = "";
 static char regPass[64] = "";
-static int regMoney = 500000;
+static long long regMoney = 500000;
 static int regRoleIndex = 1; // 0: Admin, 1: User
 static string regStatusMsg = "";
 static ImVec4 regStatusColor = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
@@ -144,6 +186,8 @@ static int filterCategoryIdx = 0; // 0: Tat ca, 1: Food, 2: Electronics
 static int buyQuantity[500] = {0}; // Bo dem so luong mua cho tung san pham
 static string userActionMsg = "";
 static string userLastReceiptPath = "";
+static bool showReceiptModal = false;
+static string lastReceiptContent = "";
 
 // Bộ đệm Đổi mật khẩu
 static char changeOldPass[64] = "";
@@ -159,23 +203,30 @@ static int newProdType = 0; // 0: Food, 1: Electronics
 static int newProdPrice = 20000;
 static int newProdQty = 10;
 static char newProdDesc[256] = "";
-static char newProdNSX[32] = "2024-03-01";
-static char newProdHSD[32] = "2024-09-01";
+static char newProdNSX[32] = "";
+static char newProdHSD[32] = "";
 static int newProdWarranty = 12;
 static int newProdPower = 500;
 static string adminProdMsg = "";
 
-// Bộ đệm Cảnh báo (Admin)
-static char alertExpDate[32] = "2024-04-01";
+// Bộ đệm Chỉnh sửa Sản phẩm (Admin Edit)
+static bool showEditProdModal = false;
+static string editProdID = "";
+static char editProdName[128] = "";
+static int editProdPrice = 0;
+static int editProdQty = 0;
+
+// Bộ đệm Cảnh báo (Admin) - Mac dinh lay theo ngay hien tai
+static char alertExpDate[32] = "";
 
 // Bộ đệm Doanh thu & Lọc ngày (Admin)
-static char filterFromDate[32] = "2024-01-01";
-static char filterToDate[32] = "2024-12-31";
+static char filterFromDate[32] = "2026-01-01";
+static char filterToDate[32] = "2026-12-31";
 static bool useDateFilter = false;
 
 // Bộ đệm Quản lý Tài khoản & Nạp ví (Admin)
 static char depositUsername[64] = "";
-static int depositAmount = 100000;
+static long long depositAmount = 100000;
 static string adminAccountMsg = "";
 
 // =================================================================
@@ -229,9 +280,9 @@ void RenderHeaderBar(AuthManager& authManager, ProductStorage& productStorage, C
 // =================================================================
 //  MÀN HÌNH 1: ĐĂNG NHẬP & ĐĂNG KÝ TÀI KHOẢN
 // =================================================================
-void RenderLoginScreen(AuthManager& authManager, ProductStorage& productStorage, Cart*& activeCart) {
+void RenderLoginScreen(AuthManager& authManager, AccountStorage& accountStorage, ProductStorage& productStorage, Cart*& activeCart) {
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-    ImVec2 windowSize = ImVec2(500, 520);
+    ImVec2 windowSize = ImVec2(500, 560);
     ImGui::SetNextWindowPos(ImVec2(center.x - windowSize.x * 0.5f, center.y - windowSize.y * 0.5f), ImGuiCond_Always);
     ImGui::SetNextWindowSize(windowSize, ImGuiCond_Always);
 
@@ -299,28 +350,40 @@ void RenderLoginScreen(AuthManager& authManager, ProductStorage& productStorage,
             ImGui::Separator();
             ImGui::Spacing();
 
-            // Phim tat dang nhap nhanh danh cho buoi van dap bao ve
+            // Phim tat dang nhap nhanh danh cho buoi van dap bao ve (Dong bo mat khau thoi gian thuc tu HashTable)
             ImGui::TextDisabled("Phim tat dang nhap nhanh (Thao tac bao ve do an):");
-            if (ImGui::Button("Admin (admin / admin123)", ImVec2(-1, 28))) {
+
+            Account* accAdmin = accountStorage.GetByUsername("admin");
+            string passAdmin = (accAdmin != nullptr) ? accAdmin->getPassword() : "admin123";
+            string lblAdmin = "Admin (admin / " + passAdmin + ")";
+            if (ImGui::Button(lblAdmin.c_str(), ImVec2(-1, 28))) {
                 strcpy(loginUser, "admin");
-                strcpy(loginPass, "admin123");
-                if (authManager.Login("admin", "admin123") == AUTH_SUCCESS) {
+                strcpy(loginPass, passAdmin.c_str());
+                if (authManager.Login("admin", passAdmin) == AUTH_SUCCESS) {
                     currentScreen = SCREEN_ADMIN;
                 }
             }
-            if (ImGui::Button("Khach hang (khachhang1 / 123456)", ImVec2(-1, 28))) {
+
+            Account* accUserA = accountStorage.GetByUsername("khachhang1");
+            string passUserA = (accUserA != nullptr) ? accUserA->getPassword() : "123456";
+            string lblUserA = "Khach hang A (khachhang1 / " + passUserA + ")";
+            if (ImGui::Button(lblUserA.c_str(), ImVec2(-1, 28))) {
                 strcpy(loginUser, "khachhang1");
-                strcpy(loginPass, "123456");
-                if (authManager.Login("khachhang1", "123456") == AUTH_SUCCESS) {
+                strcpy(loginPass, passUserA.c_str());
+                if (authManager.Login("khachhang1", passUserA) == AUTH_SUCCESS) {
                     currentScreen = SCREEN_USER;
                     if (activeCart != nullptr) delete activeCart;
                     activeCart = new Cart(authManager.GetCurrentAccount()->getName());
                 }
             }
-            if (ImGui::Button("Nhan vien (nhanvien1 / 123456)", ImVec2(-1, 28))) {
-                strcpy(loginUser, "nhanvien1");
-                strcpy(loginPass, "123456");
-                if (authManager.Login("nhanvien1", "123456") == AUTH_SUCCESS) {
+
+            Account* accUserB = accountStorage.GetByUsername("khachhang2");
+            string passUserB = (accUserB != nullptr) ? accUserB->getPassword() : "123456";
+            string lblUserB = "Khach hang B (khachhang2 / " + passUserB + ")";
+            if (ImGui::Button(lblUserB.c_str(), ImVec2(-1, 28))) {
+                strcpy(loginUser, "khachhang2");
+                strcpy(loginPass, passUserB.c_str());
+                if (authManager.Login("khachhang2", passUserB) == AUTH_SUCCESS) {
                     currentScreen = SCREEN_USER;
                     if (activeCart != nullptr) delete activeCart;
                     activeCart = new Cart(authManager.GetCurrentAccount()->getName());
@@ -352,8 +415,12 @@ void RenderLoginScreen(AuthManager& authManager, ProductStorage& productStorage,
             ImGui::Spacing();
             ImGui::Text("So du vi khoi tao (VND):");
             ImGui::SetNextItemWidth(-1);
-            ImGui::InputInt("##regMoney", &regMoney, 50000, 100000);
+            long long stepMoney = 50000;
+            long long stepFastMoney = 100000;
+            ImGui::InputScalar("##regMoney", ImGuiDataType_S64, &regMoney, &stepMoney, &stepFastMoney, "%lld");
             if (regMoney < 0) regMoney = 0;
+            const long long MAX_WALLET_LIMIT = LLONG_MAX; // Gioi han tran kịch kim cua kieu 64-bit (9 ty ty VND)
+            if (regMoney > MAX_WALLET_LIMIT) regMoney = MAX_WALLET_LIMIT;
 
             ImGui::Spacing();
             ImGui::Text("Vai tro tai khoan:");
@@ -397,6 +464,60 @@ void RenderLoginScreen(AuthManager& authManager, ProductStorage& productStorage,
     }
 
     ImGui::End();
+}
+
+// =================================================================
+//  CỬA SỔ MODAL HIỂN THỊ PHIẾU IN HÓA ĐƠN BÁN LẺ (IN NHIỆT)
+// =================================================================
+void RenderReceiptModal() {
+    if (showReceiptModal) {
+        ImGui::OpenPopup("PHIEU IN HOA DON BAN LE (IN NHIET)##ReceiptModal");
+    }
+
+    ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(660, 560));
+
+    if (ImGui::BeginPopupModal("PHIEU IN HOA DON BAN LE (IN NHIET)##ReceiptModal", &showReceiptModal, ImGuiWindowFlags_NoResize)) {
+        ImGui::TextColored(ImVec4(0.35f, 0.85f, 0.45f, 1.0f), "GIAO DICH THANH TOAN HOAN TAT!");
+        ImGui::TextDisabled("Duong dan luu file: %s", userLastReceiptPath.c_str());
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.10f, 0.14f, 1.0f));
+        ImGui::BeginChild("ReceiptContentBox", ImVec2(0, 380), true, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::TextUnformatted(lastReceiptContent.c_str());
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.80f, 1.0f));
+        if (ImGui::Button("Mo file bang Notepad", ImVec2(180, 34))) {
+#ifdef _WIN32
+            string normPath = userLastReceiptPath;
+            for (int i = 0; i < (int)normPath.length(); i++) {
+                if (normPath[i] == '/') normPath[i] = '\\';
+            }
+            string cmd = "notepad.exe \"" + normPath + "\"";
+            UINT res = WinExec(cmd.c_str(), SW_SHOWNORMAL);
+            if (res <= 31) {
+                ShellExecuteA(NULL, "open", "notepad.exe", normPath.c_str(), NULL, SW_SHOWNORMAL);
+            }
+#endif
+        }
+        ImGui::PopStyleColor();
+
+        ImGui::SameLine();
+        if (ImGui::Button("Dong hoa don", ImVec2(130, 34))) {
+            showReceiptModal = false;
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
+    }
 }
 
 // =================================================================
@@ -568,6 +689,19 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
         if (ImGui::BeginTabItem("  2. GIO HANG & THANH TOAN (POS)  ")) {
             ImGui::Spacing();
 
+            if (!userActionMsg.empty()) {
+                ImGui::TextColored(ImVec4(0.35f, 0.85f, 0.45f, 1.0f), "%s", userActionMsg.c_str());
+                if (!userLastReceiptPath.empty()) {
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("[ Xem phieu hoa don ]")) {
+                        showReceiptModal = true;
+                    }
+                }
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
+            }
+
             if (activeCart == nullptr || activeCart->IsEmpty()) {
                 ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.4f, 1.0f), "Gio hang hien tai dang trong! Vui long chon them hang hoa tu tab '1. Mua sam'.");
             } else {
@@ -687,6 +821,18 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
 
                         userActionMsg = "THANH TOAN THANH CONG! Ma don: " + createdOrderID;
                         userLastReceiptPath = createdReceiptPath;
+
+                        // Doc noi dung phieu hoa don in nhiet de mo popup
+                        lastReceiptContent = "";
+                        ifstream receiptIn(createdReceiptPath);
+                        if (receiptIn.is_open()) {
+                            string rLine;
+                            while (getline(receiptIn, rLine)) {
+                                lastReceiptContent += rLine + "\n";
+                            }
+                            receiptIn.close();
+                        }
+                        showReceiptModal = true;
                     } else {
                         userActionMsg = "Thanh toan that bai! Vui long thu lai.";
                     }
@@ -714,12 +860,13 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
             ImGui::Spacing();
 
             ImGuiTableFlags histFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
-            if (ImGui::BeginTable("UserOrdersTable", 5, histFlags, ImVec2(0, ImGui::GetWindowHeight() - 150))) {
+            if (ImGui::BeginTable("UserOrdersTable", 6, histFlags, ImVec2(0, ImGui::GetWindowHeight() - 150))) {
                 ImGui::TableSetupColumn("Ma don hang", ImGuiTableColumnFlags_WidthFixed, 110.0f);
                 ImGui::TableSetupColumn("Ngay gio dat", ImGuiTableColumnFlags_WidthFixed, 150.0f);
                 ImGui::TableSetupColumn("Nguoi mua", ImGuiTableColumnFlags_WidthFixed, 150.0f);
                 ImGui::TableSetupColumn("Tong gia tri", ImGuiTableColumnFlags_WidthFixed, 130.0f);
                 ImGui::TableSetupColumn("Chi tiet mat hang", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Xem phieu", ImGuiTableColumnFlags_WidthFixed, 100.0f);
                 ImGui::TableHeadersRow();
 
                 int ordCount = (int)myOrders.size();
@@ -739,6 +886,22 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
 
                     ImGui::TableSetColumnIndex(4);
                     ImGui::Text("%s", myOrders[i].ItemsSummary.c_str());
+
+                    ImGui::TableSetColumnIndex(5);
+                    string vBtn = "Xem HD##" + myOrders[i].OrderID;
+                    if (ImGui::SmallButton(vBtn.c_str())) {
+                        userLastReceiptPath = "Invoices/HD_" + myOrders[i].OrderID + ".txt";
+                        lastReceiptContent = "";
+                        ifstream receiptIn(userLastReceiptPath);
+                        if (receiptIn.is_open()) {
+                            string rLine;
+                            while (getline(receiptIn, rLine)) {
+                                lastReceiptContent += rLine + "\n";
+                            }
+                            receiptIn.close();
+                        }
+                        showReceiptModal = true;
+                    }
                 }
                 ImGui::EndTable();
             }
@@ -746,7 +909,7 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
-            if (ImGui::Button("DANG XUAT TAI KHOAN ADMIN", ImVec2(240, 34))) {
+            if (ImGui::Button("DANG XUAT TAI KHOAN", ImVec2(220, 34))) {
                 authManager.Logout();
                 currentScreen = SCREEN_LOGIN;
             }
@@ -830,6 +993,8 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
         ImGui::EndTabBar();
     }
 
+    RenderReceiptModal();
+
     ImGui::End();
 }
 
@@ -842,6 +1007,17 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse;
 
     ImGui::Begin("AdminMainWindow", nullptr, flags);
+
+    // Tu dong nap ngay he thong hien tai cho cac bo dem ngay
+    if (alertExpDate[0] == '\0') {
+        string curDate = GetCurrentDateString();
+        strcpy(alertExpDate, curDate.c_str());
+    }
+    if (newProdNSX[0] == '\0') {
+        string curDate = GetCurrentDateString();
+        strcpy(newProdNSX, curDate.c_str());
+        strcpy(newProdHSD, "2027-01-01");
+    }
 
     RenderHeaderBar(authManager, productStorage, activeCart);
 
@@ -902,19 +1078,21 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                 if (newProdQty < 0) newProdQty = 0;
 
                 if (newProdType == 0) {
-                    ImGui::Text("Ngay san xuat (NSX) & Han dung (HSD):");
-                    ImGui::SetNextItemWidth(120);
-                    ImGui::InputText("##newNSX", newProdNSX, sizeof(newProdNSX));
+                    ImGui::Text("Ngay san xuat & Han dung (Chuan: YYYY-MM-DD):");
+                    ImGui::SetNextItemWidth(125);
+                    ImGui::InputTextWithHint("##newNSX", "VD: 2024-03-01", newProdNSX, sizeof(newProdNSX));
                     ImGui::SameLine();
-                    ImGui::SetNextItemWidth(120);
-                    ImGui::InputText("##newHSD", newProdHSD, sizeof(newProdHSD));
+                    ImGui::SetNextItemWidth(125);
+                    ImGui::InputTextWithHint("##newHSD", "VD: 2024-09-01", newProdHSD, sizeof(newProdHSD));
                 } else {
                     ImGui::Text("Bao hanh (thang) & Cong suat (W):");
                     ImGui::SetNextItemWidth(120);
                     ImGui::InputInt("##newBH", &newProdWarranty, 1, 6);
+                    if (newProdWarranty < 0) newProdWarranty = 0;
                     ImGui::SameLine();
                     ImGui::SetNextItemWidth(120);
                     ImGui::InputInt("##newCS", &newProdPower, 50, 100);
+                    if (newProdPower < 0) newProdPower = 0;
                 }
 
                 ImGui::Columns(1);
@@ -924,8 +1102,18 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                 if (ImGui::Button("LUU SAN PHAM VAO KHO", ImVec2(200, 32))) {
                     if (strlen(newProdID) == 0 || strlen(newProdName) == 0) {
                         adminProdMsg = "Vui long nhap Ma SP va Ten san pham!";
+                    } else if (newProdPrice <= 0) {
+                        adminProdMsg = "Loi nghiep vu: Gia ban san pham phai lon hon 0 VND!";
+                    } else if (newProdQty < 0) {
+                        adminProdMsg = "Loi nghiep vu: So luong ton kho khong the la so am!";
                     } else if (productStorage.Exists(newProdID)) {
                         adminProdMsg = "Ma san pham nay da ton tai!";
+                    } else if (newProdType == 0 && (!IsValidDateFormat(newProdNSX) || !IsValidDateFormat(newProdHSD))) {
+                        adminProdMsg = "Dinh dang ngay phai dung chuan YYYY-MM-DD (Vi du: 2024-03-01)!";
+                    } else if (newProdType == 0 && string(newProdNSX) > string(newProdHSD)) {
+                        adminProdMsg = "Loi nghiep vu: Ngay san xuat (NSX) khong duoc sau Han su dung (HSD)!";
+                    } else if (newProdType == 1 && (newProdWarranty < 0 || newProdPower < 0)) {
+                        adminProdMsg = "Loi nghiep vu: Bao hanh va Cong suat khong the la so am!";
                     } else {
                         ShopItem* newItem = nullptr;
                         if (newProdType == 0) {
@@ -1008,18 +1196,23 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                         ImGui::TextDisabled("%s", item->Description.c_str());
                     }
 
-                    // Thao tác: Nhập thêm kho & Xóa sản phẩm
+                    // Thao tác: Chỉnh sửa (Edit) & Xóa sản phẩm
                     ImGui::TableSetColumnIndex(6);
-                    string addStockBtn = "+5 Kho##" + to_string(i);
-                    if (ImGui::Button(addStockBtn.c_str())) {
-                        productStorage.UpdateQuantity(item->ProductID, item->QuantityRemaining + 5);
-                        adminProdMsg = "Da cong them 5 ton kho cho [" + item->ProductID + "]!";
+                    string editBtn = "Sua##" + to_string(i);
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.45f, 0.70f, 1.0f));
+                    if (ImGui::Button(editBtn.c_str(), ImVec2(50, 24))) {
+                        editProdID = item->ProductID;
+                        strcpy(editProdName, item->Name.c_str());
+                        editProdPrice = (int)item->Price;
+                        editProdQty = item->QuantityRemaining;
+                        showEditProdModal = true;
                     }
+                    ImGui::PopStyleColor();
 
                     ImGui::SameLine();
                     string delBtn = "Xoa##" + to_string(i);
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.65f, 0.20f, 0.20f, 1.0f));
-                    if (ImGui::Button(delBtn.c_str())) {
+                    if (ImGui::Button(delBtn.c_str(), ImVec2(50, 24))) {
                         string delID = item->ProductID;
                         if (productStorage.RemoveProduct(delID)) {
                             adminProdMsg = "Da xoa san pham [" + delID + "] khoi he thong!";
@@ -1047,6 +1240,11 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
         // =========================================================
         if (ImGui::BeginTabItem("  2. CANH BAO TON KHO & CAN DATE  ")) {
             ImGui::Spacing();
+
+            if (!adminProdMsg.empty()) {
+                ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.4f, 1.0f), "%s", adminProdMsg.c_str());
+                ImGui::Spacing();
+            }
 
             // Phần 1: Cảnh báo hàng tồn kho dưới 5
             ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "CANH BAO 1: CAC SAN PHAM CO TON KHO DUOI 5 MON (Can nhap them):");
@@ -1087,23 +1285,42 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
             ImGui::Spacing();
 
             // Phần 2: Cảnh báo thực phẩm cận date / hết hạn
-            ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.2f, 1.0f), "CANH BAO 2: THUC PHAM CAN DATE HOAC HET HAN TRUOC MOC NGAY:");
+            ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.2f, 1.0f), "CANH BAO 2: THUC PHAM CAN DATE TRUOC MOC NGAY [YYYY-MM-DD]:");
             ImGui::SameLine();
-            ImGui::SetNextItemWidth(140);
-            ImGui::InputText("##alertDate", alertExpDate, sizeof(alertExpDate));
+            ImGui::SetNextItemWidth(130);
+            ImGui::InputTextWithHint("##alertDate", "YYYY-MM-DD", alertExpDate, sizeof(alertExpDate));
 
-            vector<FoodItem*> nearExpiry = productService.GetExpiringFoodProducts(alertExpDate);
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.45f, 0.70f, 1.0f));
+            if (ImGui::Button("Hom nay##btnTodayAlert")) {
+                string curDate = GetCurrentDateString();
+                strcpy(alertExpDate, curDate.c_str());
+            }
+            ImGui::PopStyleColor();
 
-            if (nearExpiry.empty()) {
+            vector<FoodItem*> nearExpiry;
+            bool dateValid = IsValidDateFormat(alertExpDate);
+            if (dateValid) {
+                nearExpiry = productService.GetExpiringFoodProducts(alertExpDate);
+            }
+
+            if (!dateValid) {
+                if (strlen(alertExpDate) < 10) {
+                    ImGui::TextDisabled("Dang nhap lieu ngay... Vui long nhap du 10 ky tu YYYY-MM-DD (VD: %s) de loc.", GetCurrentDateString().c_str());
+                } else {
+                    ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Ngay khong hop le theo lich! Vui long kiem tra lai (YYYY-MM-DD).");
+                }
+            } else if (nearExpiry.empty()) {
                 ImGui::TextDisabled("Khong co thuc pham nao can date truoc moc ngay tren.");
             } else {
                 ImGuiTableFlags expFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
-                if (ImGui::BeginTable("ExpiringFoodTable", 5, expFlags, ImVec2(0, 180))) {
+                if (ImGui::BeginTable("ExpiringFoodTable", 6, expFlags, ImVec2(0, 180))) {
                     ImGui::TableSetupColumn("Ma SP", ImGuiTableColumnFlags_WidthFixed, 100.0f);
                     ImGui::TableSetupColumn("Ten thuc pham", ImGuiTableColumnFlags_WidthStretch);
                     ImGui::TableSetupColumn("Ngay san xuat", ImGuiTableColumnFlags_WidthFixed, 130.0f);
                     ImGui::TableSetupColumn("Han su dung (HSD)", ImGuiTableColumnFlags_WidthFixed, 150.0f);
                     ImGui::TableSetupColumn("Ton kho con lai", ImGuiTableColumnFlags_WidthFixed, 130.0f);
+                    ImGui::TableSetupColumn("Thao tac", ImGuiTableColumnFlags_WidthFixed, 110.0f);
                     ImGui::TableHeadersRow();
 
                     int expCount = (int)nearExpiry.size();
@@ -1123,6 +1340,18 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
 
                         ImGui::TableSetColumnIndex(4);
                         ImGui::Text("%d mon", nearExpiry[i]->QuantityRemaining);
+
+                        ImGui::TableSetColumnIndex(5);
+                        string delExpBtn = "Tieu huy##exp_" + nearExpiry[i]->ProductID;
+                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
+                        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
+                        if (ImGui::Button(delExpBtn.c_str(), ImVec2(90, 24))) {
+                            string delID = nearExpiry[i]->ProductID;
+                            if (productStorage.RemoveProduct(delID)) {
+                                adminProdMsg = "Da xuat tieu huy san pham het han [" + delID + "] khoi kho hang!";
+                            }
+                        }
+                        ImGui::PopStyleColor(2);
                     }
                     ImGui::EndTable();
                 }
@@ -1159,14 +1388,14 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
             ImGui::Spacing();
 
             // Bộ lọc theo khoảng ngày
-            ImGui::Text("Loc don theo khoang ngay:");
+            ImGui::Text("Loc don theo khoang ngay [YYYY-MM-DD]:");
             ImGui::SameLine();
             ImGui::SetNextItemWidth(120);
-            ImGui::InputText("Tu ngay##from", filterFromDate, sizeof(filterFromDate));
+            ImGui::InputTextWithHint("Tu ngay##from", "Tu: YYYY-MM-DD", filterFromDate, sizeof(filterFromDate));
 
             ImGui::SameLine();
             ImGui::SetNextItemWidth(120);
-            ImGui::InputText("Den ngay##to", filterToDate, sizeof(filterToDate));
+            ImGui::InputTextWithHint("Den ngay##to", "Den: YYYY-MM-DD", filterToDate, sizeof(filterToDate));
 
             ImGui::SameLine();
             if (ImGui::Button("Loc don hang")) {
@@ -1185,13 +1414,14 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
 
             // Bảng danh sách đơn hàng
             ImGuiTableFlags ordFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
-            if (ImGui::BeginTable("AdminOrdersTable", 6, ordFlags, ImVec2(0, ImGui::GetWindowHeight() - 250))) {
+            if (ImGui::BeginTable("AdminOrdersTable", 7, ordFlags, ImVec2(0, ImGui::GetWindowHeight() - 250))) {
                 ImGui::TableSetupColumn("Ma don", ImGuiTableColumnFlags_WidthFixed, 100.0f);
                 ImGui::TableSetupColumn("UID", ImGuiTableColumnFlags_WidthFixed, 60.0f);
                 ImGui::TableSetupColumn("Khach hang", ImGuiTableColumnFlags_WidthFixed, 140.0f);
                 ImGui::TableSetupColumn("Ngay gio dat", ImGuiTableColumnFlags_WidthFixed, 150.0f);
                 ImGui::TableSetupColumn("Tong gia tri", ImGuiTableColumnFlags_WidthFixed, 130.0f);
                 ImGui::TableSetupColumn("Chi tiet mat hang", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Xem phieu", ImGuiTableColumnFlags_WidthFixed, 100.0f);
                 ImGui::TableHeadersRow();
 
                 int oCount = (int)displayOrders.size();
@@ -1214,6 +1444,22 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
 
                     ImGui::TableSetColumnIndex(5);
                     ImGui::Text("%s", displayOrders[i].ItemsSummary.c_str());
+
+                    ImGui::TableSetColumnIndex(6);
+                    string admBtn = "Xem HD##adm_" + displayOrders[i].OrderID;
+                    if (ImGui::SmallButton(admBtn.c_str())) {
+                        userLastReceiptPath = "Invoices/HD_" + displayOrders[i].OrderID + ".txt";
+                        lastReceiptContent = "";
+                        ifstream receiptIn(userLastReceiptPath);
+                        if (receiptIn.is_open()) {
+                            string rLine;
+                            while (getline(receiptIn, rLine)) {
+                                lastReceiptContent += rLine + "\n";
+                            }
+                            receiptIn.close();
+                        }
+                        showReceiptModal = true;
+                    }
                 }
                 ImGui::EndTable();
             }
@@ -1252,8 +1498,12 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
             ImGui::Text("So tien nap (VND):");
             ImGui::SameLine();
             ImGui::SetNextItemWidth(160);
-            ImGui::InputInt("##depAmount", &depositAmount, 50000, 100000);
+            long long stepDep = 50000;
+            long long stepFastDep = 100000;
+            ImGui::InputScalar("##depAmount", ImGuiDataType_S64, &depositAmount, &stepDep, &stepFastDep, "%lld");
             if (depositAmount < 0) depositAmount = 0;
+            const long long MAX_DEPOSIT_LIMIT = LLONG_MAX; // Gioi han tran kịch kim cua kieu 64-bit (9 ty ty VND)
+            if (depositAmount > MAX_DEPOSIT_LIMIT) depositAmount = MAX_DEPOSIT_LIMIT;
 
             ImGui::SameLine();
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.35f, 1.0f));
@@ -1336,6 +1586,77 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
         ImGui::EndTabBar();
     }
 
+    // =========================================================
+    // MODAL CHỈNH SỬA THÔNG TIN SẢN PHẨM (EDIT PRODUCT MODAL)
+    // =========================================================
+    if (showEditProdModal) {
+        ImGui::OpenPopup("CHINH SUA SAN PHAM##EditModal");
+    }
+    ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(480, 360));
+    if (ImGui::BeginPopupModal("CHINH SUA SAN PHAM##EditModal", &showEditProdModal, ImGuiWindowFlags_NoResize)) {
+        ImGui::TextColored(ImVec4(0.35f, 0.75f, 1.0f, 1.0f), "CAP NHAT SAN PHAM: %s", editProdID.c_str());
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::Text("Ten san pham:");
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputText("##editProdName", editProdName, sizeof(editProdName));
+
+        ImGui::Spacing();
+        ImGui::Text("Don gia ban (VND):");
+        ImGui::SetNextItemWidth(-1);
+        int priceStep = 5000;
+        int priceFastStep = 50000;
+        ImGui::InputInt("##editProdPrice", &editProdPrice, priceStep, priceFastStep);
+        if (editProdPrice < 0) editProdPrice = 0;
+
+        ImGui::Spacing();
+        ImGui::Text("So luong ton kho:");
+        ImGui::SetNextItemWidth(-1);
+        int qtyStep = 1;
+        int qtyFastStep = 10;
+        ImGui::InputInt("##editProdQty", &editProdQty, qtyStep, qtyFastStep);
+        if (editProdQty < 0) editProdQty = 0;
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.60f, 0.35f, 1.0f));
+        if (ImGui::Button("LUU THAY DOI", ImVec2(150, 34))) {
+            if (editProdPrice <= 0) {
+                adminProdMsg = "Loi: Gia ban san pham phai lon hon 0!";
+            } else {
+                ShopItem* target = productStorage.GetByID(editProdID);
+                if (target != nullptr) {
+                    target->Name = editProdName;
+                    target->Price = editProdPrice;
+                    target->QuantityRemaining = editProdQty;
+                    if (productStorage.UpdateProduct(target)) {
+                        adminProdMsg = "Da cap nhat thanh cong san pham [" + editProdID + "]!";
+                        showEditProdModal = false;
+                        ImGui::CloseCurrentPopup();
+                    } else {
+                        adminProdMsg = "Loi: Khong the luu xuong tep du lieu!";
+                    }
+                }
+            }
+        }
+        ImGui::PopStyleColor();
+
+        ImGui::SameLine();
+        if (ImGui::Button("Huy bo", ImVec2(110, 34))) {
+            showEditProdModal = false;
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
+    }
+
+    RenderReceiptModal();
+
     ImGui::End();
 }
 
@@ -1416,7 +1737,7 @@ int main() {
 
         // Dieu huong render theo man hinh hien tai
         if (currentScreen == SCREEN_LOGIN) {
-            RenderLoginScreen(authManager, productStorage, activeCart);
+            RenderLoginScreen(authManager, accountStorage, productStorage, activeCart);
         } else if (currentScreen == SCREEN_USER) {
             RenderUserScreen(authManager, productStorage, productService, orderManager, activeCart);
         } else if (currentScreen == SCREEN_ADMIN) {

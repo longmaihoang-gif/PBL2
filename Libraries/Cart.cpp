@@ -143,14 +143,26 @@ bool Cart::IsEmpty() const {
 }
 
 // =================================================================
-//  Chuyen danh sach lien ket sang vector de phuc vu in an hoac xuat file
+//  Chuyen danh sach lien ket sang vector va gom nhom mat hang cung loai
 // =================================================================
 vector<CartItem> Cart::ToVector() const {
     vector<CartItem> list;
     Node<CartItem>* curr = head;
 
     while (curr != nullptr) {
-        list.push_back(curr->value);
+        bool found = false;
+        int listSize = (int)list.size();
+        for (int k = 0; k < listSize; k++) {
+            if (list[k].ProductID == curr->value.ProductID) {
+                list[k].Quantity += curr->value.Quantity;
+                list[k].SubTotal += curr->value.SubTotal;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            list.push_back(curr->value);
+        }
         curr = curr->next;
     }
 
@@ -161,7 +173,7 @@ vector<CartItem> Cart::ToVector() const {
 //  Lay thong tin tong quan gio hang (Ghi de Entity)
 // =================================================================
 string Cart::GetInfo() const {
-    return "[" + Name + "] So loai mat hang: " + to_string(totalItems) + " | Tong tien: " + to_string(GetTotalAmount()) + " VND";
+    return "[" + Name + "] So loai mat hang: " + to_string((int)ToVector().size()) + " | Tong tien: " + to_string(GetTotalAmount()) + " VND";
 }
 
 // =================================================================
@@ -169,16 +181,14 @@ string Cart::GetInfo() const {
 // =================================================================
 string Cart::GetItemsSummary() const {
     string summary = "";
-    Node<CartItem>* curr = head;
-    bool isFirst = true;
+    vector<CartItem> grouped = ToVector();
+    int count = (int)grouped.size();
 
-    while (curr != nullptr) {
-        if (!isFirst) {
+    for (int i = 0; i < count; i++) {
+        if (i > 0) {
             summary += "; ";
         }
-        summary += curr->value.ProductName + " (x" + to_string(curr->value.Quantity) + ")";
-        isFirst = false;
-        curr = curr->next;
+        summary += grouped[i].ProductName + " (x" + to_string(grouped[i].Quantity) + ")";
     }
 
     return summary;
@@ -206,12 +216,13 @@ void Cart::PrintCart() const {
          << setw(13) << "Thanh Tien" << "\n";
     cout << "--------------------------------------------------------------------------------\n";
 
-    Node<CartItem>* curr = head;
+    vector<CartItem> grouped = ToVector();
     int index = 1;
     long long grandTotal = 0;
+    int count = (int)grouped.size();
 
-    while (curr != nullptr) {
-        const CartItem& item = curr->value;
+    for (int i = 0; i < count; i++) {
+        const CartItem& item = grouped[i];
         cout << left << setw(5) << index
              << setw(12) << item.ProductID
              << setw(32) << item.ProductName
@@ -220,7 +231,6 @@ void Cart::PrintCart() const {
              << setw(13) << item.SubTotal << "\n";
         grandTotal += item.SubTotal;
         index++;
-        curr = curr->next;
     }
 
     cout << "--------------------------------------------------------------------------------\n";
@@ -258,12 +268,13 @@ bool Cart::ExportReceiptTXT(const string& filePath,
             << setw(13) << "Thanh Tien" << "\n";
     outFile << "--------------------------------------------------------------------------------\n";
 
-    Node<CartItem>* curr = head;
+    vector<CartItem> grouped = ToVector();
     int index = 1;
     long long grandTotal = 0;
+    int count = (int)grouped.size();
 
-    while (curr != nullptr) {
-        const CartItem& item = curr->value;
+    for (int i = 0; i < count; i++) {
+        const CartItem& item = grouped[i];
         outFile << left << setw(5) << index
                 << setw(12) << item.ProductID
                 << setw(32) << item.ProductName
@@ -272,7 +283,6 @@ bool Cart::ExportReceiptTXT(const string& filePath,
                 << setw(13) << item.SubTotal << "\n";
         grandTotal += item.SubTotal;
         index++;
-        curr = curr->next;
     }
 
     outFile << "--------------------------------------------------------------------------------\n";
