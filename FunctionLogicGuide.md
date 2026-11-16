@@ -91,75 +91,13 @@ Module này chịu trách nhiệm làm việc trực tiếp với đĩa cứng, 
 
 ---
 
-### 2. Nhóm Hàm Đọc/Ghi Dữ Liệu Thực Thể Nghiệp Vụ
-
-#### 🔹 `bool DataManager::LoadAccounts(const string &filePath, vector<Account> &accountList)`
-- **Mục đích:** Nạp danh sách tài khoản từ `Accounts.csv` vào một mảng `vector<Account>`.
-- **Thuật toán:**
-  1. Gọi `ReadCSV` để lấy dữ liệu dạng bảng chuỗi.
-  2. Xóa sạch `accountList` cũ.
-  3. Duyệt từng dòng: Ép kiểu cột UID sang số nguyên bằng `stoll`, ép cột Số dư ví bằng `stoull`, ép cột Quyền hạn (`Role`) từ số nguyên `stoi`.
-  4. Khởi tạo đối tượng `Account` thông qua Constructor có sẵn UID và đẩy vào `accountList`.
-
----
-
-#### 🔹 `bool DataManager::SaveAccounts(const string &filePath, const vector<Account> &accountList)`
-- **Mục đích:** Lưu danh sách tài khoản từ bộ nhớ RAM xuống file `Accounts.csv`.
-- **Thuật toán:**
-  1. Thiết lập chuỗi tiêu đề `header = "UID,Username,Password,FullName,Role,Balance"`.
-  2. Duyệt qua từng phần tử trong `accountList`, chuyển đổi các trường dữ liệu sang chuỗi (`to_string(acc.getUID())`, `to_string(acc.getBalance())`...) và gom thành một dòng.
-  3. Gọi `WriteCSV` để ghi xuống đĩa cứng.
-
----
-
-#### 🔹 `bool DataManager::LoadAccountsToTable(const string &filePath, HashTable<Account> &accountTable, vector<Account> &accountList)`
-- **Mục đích:** Đọc dữ liệu tài khoản từ file và nạp trực tiếp vào Bảng băm `HashTable` để phục vụ tra cứu $O(1)$ theo `Username`.
-- **Thuật toán:**
-  1. Gọi `LoadAccounts` để lấy danh sách vào `accountList`.
-  2. Duyệt qua từng phần tử trong mảng: Gọi `accountTable.Insert(acc.getUsername(), acc)`.
-
----
-
-#### 🔹 `bool DataManager::LoadProducts(const string &filePath, vector<ShopItem*> &productList)`
-- **Mục đích:** Đọc danh mục hàng hóa từ file `Products.csv`, khởi tạo động các đối tượng con tương ứng theo Tính Đa Hình (`FoodItem` hoặc `ElectronicItem`).
-- **Thuật toán:**
-  1. Giải phóng bộ nhớ động cũ: Duyệt mảng `productList`, gọi `delete productList[i]` để tránh rò rỉ bộ nhớ, sau đó `productList.clear()`.
-  2. Đọc file qua `ReadCSV`.
-  3. Duyệt từng dòng và bóc tách 10 cột dữ liệu (`id`, `name`, `category`, `price`, `qty`, `desc`, `nsx`, `hsd`, `warranty`, `power`) bằng `stoi` và `stoll`.
-  4. **Cấp phát đa hình (Polymorphic Allocation):**
-     - Nếu `category == "Food"`: Gọi `new FoodItem(...)`.
-     - Nếu `category == "Electronics"`: Gọi `new ElectronicItem(...)`.
-     - Ngược lại: Gọi `new ShopItem(...)`.
-  5. Đẩy con trỏ vừa tạo vào `productList`.
-
----
-
-#### 🔹 `bool DataManager::SaveProducts(const string &filePath, const vector<ShopItem*> &productList)`
-- **Mục đích:** Duyệt danh sách con trỏ `ShopItem*`, nhận diện đúng loại đối tượng để lưu đầy đủ các thuộc tính mở rộng xuống file `Products.csv`.
-- **Thuật toán:**
-  1. Thiết lập dòng tiêu đề 10 cột: `ProductID,ProductName,Category,Price,Quantity,Description,ManufactureDate,ExpiryDate,WarrantyMonths,PowerWatts`.
-  2. Duyệt từng con trỏ `ShopItem* item`:
-     - Ghi các trường cơ bản: Mã, Tên, Loại, Giá, Tồn kho, Mô tả.
-     - **Kiểm tra kiểu an toàn lúc chạy (RTTI) bằng `dynamic_cast`:**
-       * Ép thử: `const FoodItem* food = dynamic_cast<const FoodItem*>(item);`
-         -> Nếu khác `nullptr`: Lấy `ManufactureDate` và `ExpiryDate`, điền `0` cho bảo hành và công suất.
-       * Ép thử: `const ElectronicItem* elec = dynamic_cast<const ElectronicItem*>(item);`
-         -> Nếu khác `nullptr`: Điền `-` cho ngày tháng, lấy `WarrantyMonths` và `PowerWatts`.
-  3. Gọi `WriteCSV` để ghi toàn bộ xuống đĩa cứng.
-
----
-
-#### 🔹 `bool DataManager::LoadProductsToTable(const string &filePath, HashTable<ShopItem*> &productTable, vector<ShopItem*> &productList)`
-- **Mục đích:** Đọc file sản phẩm và đưa con trỏ vào Bảng băm để tra cứu theo mã sản phẩm `ProductID` với thời gian trung bình $O(1)$.
-- **Thuật toán:**
-  1. Gọi `LoadProducts` để nạp dữ liệu và cấp phát con trỏ vào `productList`.
-  2. Duyệt từng phần tử: `productTable.Insert(productList[i]->ProductID, productList[i])`.
-
----
-
-#### 🔹 `bool DataManager::LoadOrders(...)` / `SaveOrders(...)` / `AppendOrder(...)`
-- **Mục đích:** Đọc và lưu trữ lịch sử các hóa đơn giao dịch (`OrderRecord`) gồm: Mã đơn hàng, UID khách, Tên khách, Ngày giờ, Tổng tiền, và Tóm tắt các món hàng.
-- **Điểm lưu ý:** Khi thanh toán xong một đơn hàng, hệ thống gọi `AppendOrder` để nối thêm 1 dòng vào `Orders.csv`, bảo đảm dữ liệu luôn bền vững ngay cả khi chương trình tắt đột ngột.
+### 2. Nguyên Tắc Thiết Kế Tách Rời (Decoupled CSV Engine)
+- **Kiến trúc thuần túy:** `DataManager` không còn phụ thuộc vào bất kỳ thực thể nghiệp vụ nào (`Account`, `ShopItem`, `OrderRecord`, hay `HashTable`). Lớp này đóng vai trò một thư viện bóc tách và ghi file CSV chuẩn độc lập (Generic CSV Engine).
+- **Phân định trách nhiệm (Single Responsibility Principle - SRP):**
+  - `DataManager`: Chuyên trách đọc, ghi, bóc tách chuỗi CSV theo chuẩn RFC 4180 và xử lý file I/O ở mức byte/string cơ sở.
+  - `AccountStorage`: Tự chịu trách nhiệm chuyển đổi giữa các dòng CSV và đối tượng `Account` (chuyển đổi chuỗi thành `UID`, `Balance`, `Role`...).
+  - `ProductStorage`: Tự chịu trách nhiệm phân tích đa hình giữa các dòng CSV và các con trỏ `FoodItem`, `ElectronicItem`.
+  - `OrderStorage`: Tự quản lý cấu trúc bản ghi `OrderRecord` và chuyển đổi giữa danh sách đơn hàng với định dạng bảng CSV.
 
 ---
 

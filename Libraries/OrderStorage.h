@@ -4,6 +4,21 @@
 #include "DataManager.h"
 
 // =================================================================
+//  ORDER RECORD: Cau truc ban ghi lich su don hang
+// =================================================================
+struct OrderRecord {
+    std::string OrderID;
+    long long UID;
+    std::string CustomerName;
+    std::string OrderDate;
+    unsigned long long TotalAmount;
+    std::string ItemsSummary;
+
+    OrderRecord(std::string id = "", long long uid = 0, std::string name = "", std::string date = "", unsigned long long amount = 0, std::string summary = "")
+        : OrderID(id), UID(uid), CustomerName(name), OrderDate(date), TotalAmount(amount), ItemsSummary(summary) {}
+};
+
+// =================================================================
 //  ORDER STORAGE: He thong trung gian quan ly lich su don hang (Tang 2: Data Access Layer)
 //  - Quan ly danh sach don hang tren RAM
 //  - Dong bo doc va ghi truc tiep voi tep Orders.csv

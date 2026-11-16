@@ -23,14 +23,29 @@ AccountStorage::~AccountStorage() {
 // Nap danh sach tai khoan tu CSV len Bang bam RAM
 bool AccountStorage::LoadFromFile() {
     accountTable.Clear();
-    vector<Account> loadedList;
-    if (!DataManager::LoadAccounts(dataFilePath, loadedList)) {
+    vector<vector<string>> rows;
+    if (!DataManager::ReadCSV(dataFilePath, rows, true)) {
         return false;
     }
 
-    int count = (int)loadedList.size();
+    int count = (int)rows.size();
     for (int i = 0; i < count; i++) {
-        accountTable.Insert(loadedList[i].getUsername(), loadedList[i]);
+        const vector<string> &tokens = rows[i];
+        if (tokens.size() >= 6) {
+            long long uid = 0;
+            try { uid = stoll(tokens[0]); } catch (...) { uid = 0; }
+            string username = tokens[1];
+            string password = tokens[2];
+            string fullName = tokens[3];
+            int roleVal = 1;
+            try { roleVal = stoi(tokens[4]); } catch (...) { roleVal = 1; }
+            Role role = (roleVal == 0) ? Admin : User;
+            unsigned long long balance = 0;
+            try { balance = stoull(tokens[5]); } catch (...) { balance = 0; }
+
+            Account acc(uid, username, password, fullName, role, balance);
+            accountTable.Insert(acc.getUsername(), acc);
+        }
     }
     return true;
 }
@@ -38,7 +53,21 @@ bool AccountStorage::LoadFromFile() {
 // Dong bo toan bo tai khoan tu Bang bam xuong tep CSV
 bool AccountStorage::SaveToFile() {
     vector<Account> allAccounts = accountTable.GetAllValues();
-    return DataManager::SaveAccounts(dataFilePath, allAccounts);
+    vector<vector<string>> rows;
+    int count = (int)allAccounts.size();
+    for (int i = 0; i < count; i++) {
+        const Account &acc = allAccounts[i];
+        vector<string> row;
+        row.push_back(to_string(acc.getUID()));
+        row.push_back(acc.getUsername());
+        row.push_back(acc.getPassword());
+        row.push_back(acc.getName());
+        row.push_back(acc.getPermission() == Admin ? "0" : "1");
+        row.push_back(to_string(acc.getBalance()));
+        rows.push_back(row);
+    }
+    string header = "UID,Username,Password,FullName,Role,Balance";
+    return DataManager::WriteCSV(dataFilePath, header, rows);
 }
 
 // =================================================================

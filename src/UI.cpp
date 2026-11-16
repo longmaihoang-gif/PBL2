@@ -282,7 +282,7 @@ void RenderHeaderBar(AuthManager& authManager, ProductStorage& productStorage, C
 // =================================================================
 void RenderLoginScreen(AuthManager& authManager, AccountStorage& accountStorage, ProductStorage& productStorage, Cart*& activeCart) {
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-    ImVec2 windowSize = ImVec2(500, 560);
+    ImVec2 windowSize = ImVec2(500, 460);
     ImGui::SetNextWindowPos(ImVec2(center.x - windowSize.x * 0.5f, center.y - windowSize.y * 0.5f), ImGuiCond_Always);
     ImGui::SetNextWindowSize(windowSize, ImGuiCond_Always);
 
@@ -345,50 +345,6 @@ void RenderLoginScreen(AuthManager& authManager, AccountStorage& accountStorage,
                 }
             }
             ImGui::PopStyleColor(2);
-
-            ImGui::Spacing();
-            ImGui::Separator();
-            ImGui::Spacing();
-
-            // Phim tat dang nhap nhanh danh cho buoi van dap bao ve (Dong bo mat khau thoi gian thuc tu HashTable)
-            ImGui::TextDisabled("Phim tat dang nhap nhanh (Thao tac bao ve do an):");
-
-            Account* accAdmin = accountStorage.GetByUsername("admin");
-            string passAdmin = (accAdmin != nullptr) ? accAdmin->getPassword() : "admin123";
-            string lblAdmin = "Admin (admin / " + passAdmin + ")";
-            if (ImGui::Button(lblAdmin.c_str(), ImVec2(-1, 28))) {
-                strcpy(loginUser, "admin");
-                strcpy(loginPass, passAdmin.c_str());
-                if (authManager.Login("admin", passAdmin) == AUTH_SUCCESS) {
-                    currentScreen = SCREEN_ADMIN;
-                }
-            }
-
-            Account* accUserA = accountStorage.GetByUsername("khachhang1");
-            string passUserA = (accUserA != nullptr) ? accUserA->getPassword() : "123456";
-            string lblUserA = "Khach hang A (khachhang1 / " + passUserA + ")";
-            if (ImGui::Button(lblUserA.c_str(), ImVec2(-1, 28))) {
-                strcpy(loginUser, "khachhang1");
-                strcpy(loginPass, passUserA.c_str());
-                if (authManager.Login("khachhang1", passUserA) == AUTH_SUCCESS) {
-                    currentScreen = SCREEN_USER;
-                    if (activeCart != nullptr) delete activeCart;
-                    activeCart = new Cart(authManager.GetCurrentAccount()->getName());
-                }
-            }
-
-            Account* accUserB = accountStorage.GetByUsername("khachhang2");
-            string passUserB = (accUserB != nullptr) ? accUserB->getPassword() : "123456";
-            string lblUserB = "Khach hang B (khachhang2 / " + passUserB + ")";
-            if (ImGui::Button(lblUserB.c_str(), ImVec2(-1, 28))) {
-                strcpy(loginUser, "khachhang2");
-                strcpy(loginPass, passUserB.c_str());
-                if (authManager.Login("khachhang2", passUserB) == AUTH_SUCCESS) {
-                    currentScreen = SCREEN_USER;
-                    if (activeCart != nullptr) delete activeCart;
-                    activeCart = new Cart(authManager.GetCurrentAccount()->getName());
-                }
-            }
 
             ImGui::EndTabItem();
         }

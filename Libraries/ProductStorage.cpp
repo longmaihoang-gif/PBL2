@@ -37,14 +37,47 @@ bool ProductStorage::LoadFromFile() {
     }
     productTable.Clear();
 
-    vector<ShopItem*> loadedList;
-    if (!DataManager::LoadProducts(dataFilePath, loadedList)) {
+    vector<vector<string>> rows;
+    if (!DataManager::ReadCSV(dataFilePath, rows, true)) {
         return false;
     }
 
-    int count = (int)loadedList.size();
+    int count = (int)rows.size();
     for (int i = 0; i < count; i++) {
-        productTable.Insert(loadedList[i]->ProductID, loadedList[i]);
+        const vector<string> &tokens = rows[i];
+        if (tokens.size() >= 6) {
+            string id = tokens[0];
+            string name = tokens[1];
+            string category = tokens[2];
+            long long price = 0;
+            int quantity = 0;
+            try { price = stoll(tokens[3]); } catch (...) { price = 0; }
+            try { quantity = stoi(tokens[4]); } catch (...) { quantity = 0; }
+            string desc = tokens[5];
+
+            if (category == "Food") {
+                string mfg = (tokens.size() > 6) ? tokens[6] : "-";
+                string exp = (tokens.size() > 7) ? tokens[7] : "-";
+                FoodItem *food = new FoodItem(id, name, price, quantity, desc, mfg, exp);
+                productTable.Insert(food->ProductID, food);
+            } else if (category == "Electronics") {
+                int warranty = 0;
+                int power = 0;
+                // Tap tin Products.csv co 10 cot: Cot 8 la WarrantyMonths, Cot 9 la PowerWatts
+                if (tokens.size() >= 10) {
+                    try { warranty = stoi(tokens[8]); } catch (...) { warranty = 0; }
+                    try { power = stoi(tokens[9]); } catch (...) { power = 0; }
+                } else if (tokens.size() >= 8) {
+                    try { warranty = stoi(tokens[6]); } catch (...) { warranty = 0; }
+                    try { power = stoi(tokens[7]); } catch (...) { power = 0; }
+                }
+                ElectronicItem *elec = new ElectronicItem(id, name, price, quantity, desc, warranty, power);
+                productTable.Insert(elec->ProductID, elec);
+            } else {
+                ShopItem *item = new ShopItem(id, name, category, price, quantity, desc);
+                productTable.Insert(item->ProductID, item);
+            }
+        }
     }
     return true;
 }
@@ -52,7 +85,44 @@ bool ProductStorage::LoadFromFile() {
 // Dong bo toan bo san pham tu Bang bam xuong tep CSV
 bool ProductStorage::SaveToFile() {
     vector<ShopItem*> allProducts = productTable.GetAllValues();
-    return DataManager::SaveProducts(dataFilePath, allProducts);
+    vector<vector<string>> rows;
+    int count = (int)allProducts.size();
+    for (int i = 0; i < count; i++) {
+        ShopItem *item = allProducts[i];
+        if (item == nullptr) continue;
+
+        vector<string> row;
+        row.push_back(item->ProductID);
+        row.push_back(item->Name);
+        row.push_back(item->Category);
+        row.push_back(to_string(item->Price));
+        row.push_back(to_string(item->QuantityRemaining));
+        row.push_back(item->Description);
+
+        FoodItem *food = dynamic_cast<FoodItem*>(item);
+        if (food != nullptr) {
+            row.push_back(food->ManufactureDate);
+            row.push_back(food->ExpiryDate);
+            row.push_back("0");
+            row.push_back("0");
+        } else {
+            ElectronicItem *elec = dynamic_cast<ElectronicItem*>(item);
+            if (elec != nullptr) {
+                row.push_back("-");
+                row.push_back("-");
+                row.push_back(to_string(elec->WarrantyMonths));
+                row.push_back(to_string(elec->PowerWatts));
+            } else {
+                row.push_back("-");
+                row.push_back("-");
+                row.push_back("0");
+                row.push_back("0");
+            }
+        }
+        rows.push_back(row);
+    }
+    string header = "ProductID,ProductName,Category,Price,Quantity,Description,ManufactureDate,ExpiryDate,WarrantyMonths,PowerWatts";
+    return DataManager::WriteCSV(dataFilePath, header, rows);
 }
 
 // =================================================================
