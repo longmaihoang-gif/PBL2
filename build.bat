@@ -22,9 +22,13 @@ if %ERRORLEVEL% neq 0 (
     exit /b 1
 )
 
-:: 2. Kiem tra va tu dong bo sung thu vien GLFW neu bi thieu do .gitignore
+:: 2. Kiem tra thu vien do hoa GLFW
 if not exist "Libraries\glfw-3.4.bin.WIN64\lib-mingw-w64\libglfw3.a" (
-    powershell -NoProfile -ExecutionPolicy Bypass -File setup_glfw.ps1
+    color 0C
+    echo [ERROR] Thieu thu vien libglfw3.a trong thu muc Libraries!
+    echo Vui long kiem tra lai thu muc Libraries\glfw-3.4.bin.WIN64.
+    pause
+    exit /b 1
 )
 
 :: 3. Tao thu muc bin va sao chep runtime dependencies
@@ -65,6 +69,7 @@ g++ -std=gnu++17 -finput-charset=utf-8 -fexec-charset=utf-8 ^
     -I Libraries/imgui-master/backends ^
     -I Libraries/glfw-3.4.bin.WIN64/include ^
     -L Libraries/glfw-3.4.bin.WIN64/lib-mingw-w64 ^
+    -static-libgcc -static-libstdc++ ^
     -lglfw3 -lopengl32 -lgdi32 -lshell32 ^
     -o bin/app.exe
 

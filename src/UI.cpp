@@ -1667,6 +1667,18 @@ int main() {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
+
+    // Tu dong nhan dien va chuyen Working Directory neu chay truc tiep tu thu muc bin/
+    ifstream checkDataLocal("Data/Accounts.csv");
+    if (!checkDataLocal.is_open()) {
+        ifstream checkDataParent("../Data/Accounts.csv");
+        if (checkDataParent.is_open()) {
+            checkDataParent.close();
+            SetCurrentDirectoryA("..");
+        }
+    } else {
+        checkDataLocal.close();
+    }
 #endif
 
     // 1. Khoi tao GLFW
