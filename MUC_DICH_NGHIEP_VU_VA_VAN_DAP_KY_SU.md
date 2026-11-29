@@ -64,7 +64,7 @@
 | `Entity(name)` | Gắn tên hiển thị cho mọi đối tượng trong cửa hàng (tên khách, tên món hàng, tên giỏ). | Khởi tạo thuộc tính dùng chung tại một nơi duy nhất (DRY). |
 | `virtual ~Entity()` | Cho phép hủy an toàn mọi thực thể khi hết vòng đời. | Bắt buộc phải có `virtual` để khi `delete` qua con trỏ cha `Entity*`, destructor lớp con vẫn chạy, chống **Memory Leak**. |
 | `virtual GetInfo() const = 0` | Ép mọi đối tượng nghiệp vụ phải biết tự mô tả thông tin tóm tắt của mình. | Biến `Entity` thành lớp trừu tượng (cấm tạo đối tượng vô nghĩa) và kích hoạt **vtable** cho tính Đa hình. |
-| `getName()` / `setName()` | Đọc và đổi tên đối tượng (ví dụ đổi tên tài khoản hoặc tên sản phẩm). | Đóng gói truy cập tên thực thể. |
+| `getName()` / `setName()` | Đọc và đổi tên đối tượng (ví dụ đổi tên tài khoản hoặc tên sản phẩm). | Đóng gói truy cập thuộc tính `protected: Name`, ngăn mã nguồn bên ngoài (`UI`, `Cart`, `Storage`, `Service`) truy xuất trực tiếp. |
 
 ---
 

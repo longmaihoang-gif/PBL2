@@ -32,6 +32,7 @@
      - [3.2.1. Bảng băm (Hash Table) với thuật toán DJB2 & Separate Chaining](#321-bảng-băm-hash-table-với-thuật-toán-djb2--separate-chaining)
      - [3.2.2. Danh sách liên kết đôi (Doubly Linked List)](#322-danh-sách-liên-kết-đôi-doubly-linked-list)
      - [3.2.3. Các thuật toán bổ trợ và đánh giá độ phức tạp](#323-các-thuật-toán-bổ-trợ-và-đánh-giá-độ-phức-tạp)
+     - [3.2.4. Sơ đồ khối các thuật toán trọng tâm (Flowcharts)](#324-sơ-đồ-khối-các-thuật-toán-trọng-tâm-flowcharts)
 5. [4. PHÂN TÍCH HƯỚNG ĐỐI TƯỢNG VÀ TRIỂN KHAI HỆ THỐNG](#4-phân-tích-hướng-đối-tượng-và-triển-khai-hệ-thống)
    - [4.1. Cấu trúc hệ thống hướng đối tượng (Kiến trúc 4 tầng)](#41-cấu-trúc-hệ-thống-hướng-đối-tượng-kiến-trúc-4-tầng)
      - [4.1.1. Thể hiện 4 đặc trưng OOP](#411-thể-hiện-4-đặc-trưng-oop)
@@ -258,6 +259,25 @@ Nhóm đã chủ động không dùng `std::unordered_map` mà tự lập trình
 3. **Thuật toán so sánh mốc thời gian ISO 8601:**
    - Định dạng chuẩn: `YYYY-MM-DD`. Do độ dài cố định 10 ký tự và thứ tự giảm dần từ Năm $\rightarrow$ Tháng $\rightarrow$ Ngày, phép so sánh ký tự chuỗi nguyên thủy `str1 <= str2` có kết quả tương đương tuyệt đối với phép so sánh thời gian thực.
    - Độ phức tạp: $O(1)$, hoàn toàn không cần dùng thư viện `<chrono>` lạ, tránh được lỗi bẫy vấn đáp.
+
+#### 3.2.4. Sơ đồ khối các thuật toán trọng tâm (Flowcharts)
+Phần này trình bày sơ đồ khối (Flowchart) minh họa luồng xử lý chi tiết của các thuật toán cốt lõi trong hệ thống:
+
+1. **Sơ đồ khối thuật toán Chèn và Tái cấu trúc Bảng băm (`HashTable::Insert` & `Rehash`):**
+   - *Vị trí chèn hình:* `[Chèn Hình 3.1: Sơ đồ khối thuật toán HashTable::Insert và Rehash]`
+   - *Mô tả ngắn:* Tính chỉ số băm bằng hàm DJB2, kiểm tra trùng khóa trong bucket, đánh giá ngưỡng tải (`LoadFactor > 0.75`) để quyết định gọi `Rehash()`, sau đó thêm nút mới vào đầu danh sách liên kết đôi của bucket.
+
+2. **Sơ đồ khối thuật toán Hoàn tác giỏ hàng (`Cart::Undo`):**
+   - *Vị trí chèn hình:* `[Chèn Hình 3.2: Sơ đồ khối thuật toán Cart::Undo]`
+   - *Mô tả ngắn:* Kiểm tra giỏ hàng rỗng, đọc dữ liệu tại đỉnh `tail`, tra cứu sản phẩm trong Bảng băm để cộng hoàn trả tồn kho, lùi con trỏ `tail = tail->prev`, ngắt liên kết và giải phóng bộ nhớ nút cũ.
+
+3. **Sơ đồ khối thuật toán Bóc tách dòng CSV chuẩn RFC 4180 (`DataManager::ParseCSVLine`):**
+   - *Vị trí chèn hình:* `[Chèn Hình 3.3: Sơ đồ khối thuật toán ParseCSVLine]`
+   - *Mô tả ngắn:* Khởi tạo cờ `insideQuotes = false`, duyệt từng ký tự để phân biệt dấu ngoặc kép thoát (`""`), dấu phẩy phân tách cột (khi ngoài ngoặc kép) và ký tự dữ liệu thông thường.
+
+4. **Sơ đồ khối quy trình Thanh toán đơn hàng (`OrderManager::Checkout`):**
+   - *Vị trí chèn hình:* `[Chèn Hình 3.4: Sơ đồ khối quy trình OrderManager::Checkout]`
+   - *Mô tả ngắn:* Kiểm tra giỏ hàng và số dư ví, khấu trừ tiền, đồng bộ số dư xuống `Accounts.csv`, sinh mã đơn `ORDxxxx`, ghi nối tiếp `Orders.csv`, xuất hóa đơn `.txt` và dọn sạch giỏ hàng.
 
 ---
 

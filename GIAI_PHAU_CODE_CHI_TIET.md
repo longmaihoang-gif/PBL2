@@ -6,32 +6,34 @@
 ---
 
 # 1. `Libraries/Base.h` (Lớp Cơ sở Trừu tượng)
-*File này chỉ có 19 dòng nhưng là gốc rễ của tính Đa hình toàn hệ thống.*
+*File này chỉ có 20 dòng nhưng là gốc rễ của tính Đóng gói và Đa hình toàn hệ thống.*
 
 * **Dòng 1:** `#pragma once`  
   * *Tác dụng:* Chỉ thị tiền xử lý (Preprocessor Directive). Đảm bảo file header này chỉ được include một lần duy nhất trong một đơn vị biên dịch, tránh lỗi biên dịch "redefinition of class Entity".
 * **Dòng 2:** `#include <string>`  
   * *Tác dụng:* Nạp thư viện chuỗi chuẩn của C++ để sử dụng kiểu `std::string`.
-* **Dòng 5:** `class Entity {`  
+* **Dòng 7:** `class Entity {`  
   * *Tác dụng:* Khai báo lớp cơ sở `Entity`. Mọi đối tượng nghiệp vụ (`Account`, `ShopItem`, `Cart`, `Wallet`) đều kế thừa từ đây.
-* **Dòng 6:** `public:`  
-  * *Tác dụng:* Khai báo phạm vi truy cập công khai cho các thành viên bên dưới.
-* **Dòng 8:** `std::string Name;`  
+* **Dòng 8:** `protected:`  
+  * *Tác dụng:* Khai báo phạm vi truy cập được bảo vệ. Chỉ chính lớp `Entity` và các lớp con kế thừa (`Account`, `ShopItem`, `Cart`, `Wallet`) mới được truy cập trực tiếp thành viên bên dưới; toàn bộ mã nguồn bên ngoài (`UI.cpp`, `Cart.cpp`, `ProductStorage.cpp`, `ProductService.cpp`) bắt buộc phải thông qua cặp hàm `getName()` / `setName()` để đảm bảo tính Đóng gói (Encapsulation).
+* **Dòng 9:** `std::string Name;`  
   * *Tác dụng:* Thuộc tính lưu tên định danh của thực thể (ví dụ: tên tài khoản, tên sản phẩm, "Giỏ hàng của Khách A").
-* **Dòng 11–13:**  
+* **Dòng 11:** `public:`  
+  * *Tác dụng:* Khai báo phạm vi truy cập công khai cho các hàm khởi tạo, hàm hủy và giao diện phương thức bên dưới.
+* **Dòng 12:**  
   ```cpp
-  Entity(std::string name = "") : Name(name) {}
+  Entity(const std::string& name = "") : Name(name) {}
   ```
-  * *Tác dụng:* Hàm khởi tạo (Constructor). Tham số mặc định `name = ""` giúp ta có thể tạo `Entity()` rỗng hoặc truyền tên vào. Đoạn `: Name(name)` là **Member Initializer List**, gán giá trị trực tiếp ngay khi ô nhớ được cấp phát, nhanh hơn phép gán trong thân `{ Name = name; }`.
-* **Dòng 15:** `virtual ~Entity() {}`  
+  * *Tác dụng:* Hàm khởi tạo (Constructor). Tham số mặc định `name = ""` giúp có thể tạo `Entity()` rỗng hoặc truyền tên vào qua tham chiếu hằng (`const std::string&`) để tránh copy chuỗi không cần thiết. Đoạn `: Name(name)` là **Member Initializer List**, gán giá trị trực tiếp ngay khi ô nhớ được cấp phát, nhanh hơn phép gán trong thân `{ Name = name; }`.
+* **Dòng 13:** `virtual ~Entity() {}`  
   * *Tác dụng:* **Destructor ảo (Virtual Destructor)**. CỰC KỲ QUAN TRỌNG! Nếu xóa đối tượng con thông qua con trỏ lớp cha (ví dụ `Entity* ptr = new Account(); delete ptr;`), nếu không có chữ `virtual`, C++ chỉ gọi destructor của `Entity` mà bỏ qua destructor của `Account` $\rightarrow$ gây rò rỉ bộ nhớ (Memory Leak). Có chữ `virtual` giúp C++ kích hoạt đúng destructor của lớp con.
-* **Dòng 18:** `virtual std::string GetInfo() const = 0;`  
+* **Dòng 15–16:** `std::string getName() const { return Name; }` và `void setName(const std::string& name) { Name = name; }`  
+  * *Tác dụng:* Cặp hàm Getter/Setter chuẩn của OOP dùng để đọc và cập nhật thuộc tính `protected: Name` từ bên ngoài lớp.
+* **Dòng 19:** `virtual std::string GetInfo() const = 0;`  
   * *Tác dụng:* **Phương thức thuần ảo (Pure Virtual Function)**.  
     - `virtual`: Kích hoạt cơ chế liên kết động (Dynamic Binding).  
     - `const`: Cam kết hàm này chỉ đọc dữ liệu, không làm thay đổi bất kỳ thuộc tính nào của đối tượng.  
     - `= 0`: Biến `Entity` thành **Lớp trừu tượng (Abstract Class)**, ngăn cản việc khởi tạo đối tượng `Entity` chung chung và ép buộc 100% lớp con kế thừa phải tự viết hàm `GetInfo()` này.
-* **Dòng 20–22:** `std::string getName() const { return Name; }` và `setName(...)`  
-  * *Tác dụng:* Cặp hàm Getter/Setter chuẩn của OOP để truy xuất và gán lại tên.
 
 ---
 
@@ -244,8 +246,8 @@
   * *Tác dụng:* Xóa sản phẩm: Xóa khỏi Bảng băm `productTable.Remove`, gọi `delete itemToDelete` thu hồi RAM, và gọi `SaveToFile()` đồng bộ lại CSV.
 
 ### `ProductService.cpp` (Nghiệp vụ thông minh)
-* **Dòng 21–50:** `vector<ShopItem*> ProductService::SearchByName(const string& keyword)`  
-  * *Tác dụng:* Tìm kiếm gần đúng. Dùng vòng lặp chuyển `keyword` và `item->Name` sang chữ thường bằng `tolower`, sau đó dùng `lowerName.find(lowerKey) != string::npos` để lọc các món khớp từ khóa.
+* **Dòng 21–51:** `vector<ShopItem*> ProductService::SearchByName(const string& keyword)`  
+  * *Tác dụng:* Tìm kiếm gần đúng. Lấy tên sản phẩm qua `item->getName()`, dùng vòng lặp chuyển `keyword` và `itemName` sang chữ thường bằng `tolower`, sau đó dùng `lowerName.find(lowerKey) != string::npos` để lọc các món khớp từ khóa.
 * **Dòng 69–82:** `vector<ShopItem*> ProductService::GetLowStockProducts(int threshold = 5)`  
   * *Tác dụng:* Quét toàn bộ kho, lọc các món có `QuantityRemaining < threshold` để gửi cảnh báo đỏ cho Admin nhập hàng.
 * **Dòng 106–122:** `vector<FoodItem*> ProductService::GetExpiringFoodProducts(const string& alertDate)`  
