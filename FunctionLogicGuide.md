@@ -130,37 +130,46 @@ Tầng 2 đóng vai trò quản lý dữ liệu trên RAM, cung cấp các hàm 
 ---
 
 ### 2. Kho Lưu Trữ Tài Khoản: `AccountStorage` (`AccountStorage.h` / `.cpp`)
-*Mô hình: Quản lý danh sách tài khoản bằng Bảng băm `HashTable<Account>` kết hợp mảng đồng bộ `vector<Account>`.*
+*Mô hình: Quản lý danh sách tài khoản bằng Bảng băm `HashTable<Account>` trên RAM kết hợp đồng bộ với `Accounts.csv`.*
 
-- `LoadFromFile()`: Đọc file `Accounts.csv` và đưa toàn bộ tài khoản vào Bảng băm.
-- `SaveToFile()`: Ghi ngược dữ liệu hiện tại từ RAM xuống file `Accounts.csv`.
-- `AddAccount(acc)`: Kiểm tra tài khoản đã tồn tại qua `GetAccount(acc.getUsername())`. Nếu chưa, chèn vào Bảng băm, thêm vào vector và gọi `SaveToFile()` (Cơ chế **Write-Through** giúp dữ liệu lưu tức thì).
-- `GetAccount(username)`: Tra cứu con trỏ tài khoản trong Bảng băm với thời gian $O(1)$.
-- `GetAccountByUID(uid)`: Duyệt tuần tự mảng vector để tìm tài khoản có `UID` khớp (dùng khi hiển thị lịch sử đơn hàng từ UID).
-- `UpdateAccount(acc)`: Tìm tài khoản trong Bảng băm và cập nhật mật khẩu, họ tên, số dư.
-- `DeleteAccount(username)`: Xóa tài khoản khỏi Bảng băm và mảng vector, đồng bộ xuống file.
+- `LoadFromFile()`: Đọc file `Accounts.csv` qua `DataManager::ReadCSV` và nạp toàn bộ tài khoản vào Bảng băm.
+- `SaveToFile()`: Trích xuất toàn bộ tài khoản từ Bảng băm qua `accountTable.GetAllValues()` và ghi xuống file `Accounts.csv` qua `DataManager::WriteCSV`.
+- `AddAccount(acc)`: Kiểm tra tài khoản đã tồn tại qua `Exists(acc.getUsername())`. Nếu chưa, chèn vào Bảng băm và gọi `DataManager::AppendCSVRow` (Cơ chế **Write-Through** giúp dữ liệu lưu tức thì).
+- `GetByUsername(username)`: Tra cứu con trỏ tài khoản trong Bảng băm với thời gian $O(1)$.
+- `Exists(username)`: Kiểm tra sự tồn tại của tên đăng nhập trong hệ thống với thời gian $O(1)$.
+- `UpdatePassword(username, newPassword)`: Đổi mật khẩu tài khoản và đồng bộ xuống file CSV qua `SaveToFile()`.
+- `UpdateAccount(acc)`: Cập nhật toàn bộ thông tin tài khoản và đồng bộ xuống CSV.
+- `RemoveAccount(username)`: Xóa tài khoản khỏi Bảng băm và đồng bộ xuống file CSV.
+- `GetAllAccounts()`: Lấy toàn bộ danh sách tài khoản phục vụ hiển thị bảng quản trị.
 
 ---
 
 ### 3. Kho Lưu Trữ Hàng Hóa: `ProductStorage` (`ProductStorage.h` / `.cpp`)
-*Mô hình: Quản lý con trỏ hàng hóa bằng `HashTable<ShopItem*>` và `vector<ShopItem*>`.*
+*Mô hình: Quản lý con trỏ hàng hóa bằng `HashTable<ShopItem*>` trên RAM và đồng bộ với `Products.csv`.*
 
 - `ProductStorage(filePath)`: Khởi tạo đường dẫn file và tự động nạp dữ liệu từ đĩa lên RAM.
-- `~ProductStorage()`: Giải phóng toàn bộ bộ nhớ của các con trỏ `ShopItem*` bằng vòng lặp `delete` trước khi hủy đối tượng.
-- `AddProduct(item)`: Kiểm tra mã trùng lặp. Nếu chưa có, chèn vào Bảng băm và ghi xuống file.
+- `~ProductStorage()`: Giải phóng toàn bộ bộ nhớ của các con trỏ `ShopItem*` bằng vòng lặp `delete` trước khi hủy đối tượng để chống rò rỉ bộ nhớ (Memory Leak).
+- `LoadFromFile()`: Đọc `Products.csv` qua `DataManager::ReadCSV`, phân tích đa hình tạo `FoodItem` hoặc `ElectronicItem` và đưa vào Bảng băm.
+- `SaveToFile()`: Duyệt Bảng băm, dùng `dynamic_cast` để trích xuất trường ngày tháng (Food) hoặc bảo hành/công suất (Electronics), ghi xuống CSV qua `DataManager::WriteCSV`.
+- `AddProduct(item)`: Kiểm tra mã trùng lặp. Nếu chưa có, chèn vào Bảng băm và đồng bộ xuống file qua `SaveToFile()`.
 - `GetByID(id)`: Tìm kiếm sản phẩm theo Mã sản phẩm trong Bảng băm với độ phức tạp trung bình $O(1)$.
-- `UpdateProduct(item)`: Cập nhật thông tin giá bán, tồn kho... và lưu xuống CSV.
-- `DeleteProduct(id)`: Xóa sản phẩm khỏi Bảng băm, giải phóng bộ nhớ `delete item` và đồng bộ xuống CSV.
+- `UpdateProduct(item)`: Cập nhật thông tin giá bán, tồn kho, mô tả và các thuộc tính chuyên biệt, lưu xuống CSV.
+- `UpdateQuantity(id, qty)`: Cập nhật số lượng tồn kho và lưu xuống CSV.
+- `UpdatePrice(id, price)`: Cập nhật giá bán và lưu xuống CSV.
+- `RemoveProduct(id)`: Xóa sản phẩm khỏi Bảng băm, giải phóng bộ nhớ `delete item` và đồng bộ xuống CSV.
+- `GetAllProducts()`: Trích xuất toàn bộ danh sách con trỏ sản phẩm trên RAM.
 
 ---
 
 ### 4. Kho Lưu Trữ Đơn Hàng: `OrderStorage` (`OrderStorage.h` / `.cpp`)
 *Mô hình: Quản lý danh sách các bản ghi hóa đơn bằng `vector<OrderRecord>`.*
 
-- `AddOrder(record)`: Thêm một đơn hàng mới vào cuối mảng vector RAM và gọi ngay `DataManager::AppendOrder` để nối thêm vào file `Orders.csv`.
+- `LoadFromFile()`: Đọc `Orders.csv` qua `DataManager::ReadCSV` và nạp vào vector `orderList`.
+- `SaveToFile()`: Ghi toàn bộ `orderList` xuống file `Orders.csv` qua `DataManager::WriteCSV`.
+- `AddOrder(record)`: Thêm một đơn hàng mới vào cuối mảng vector RAM và gọi ngay `DataManager::AppendCSVRow` để nối thêm vào file `Orders.csv` (Write-Through).
+- `GetOrderCount()`: Lấy tổng số lượng đơn hàng hiện có.
 - `GetAllOrders()`: Trả về toàn bộ danh sách đơn hàng phục vụ thống kê báo cáo.
 - `GetOrderByID(orderId)`: Duyệt tuần tự mảng để tìm hóa đơn theo mã đơn hàng.
-- `GetOrdersByCustomer(uid)`: Lọc ra tất cả các đơn hàng thuộc về một khách hàng cụ thể.
 
 ---
 
@@ -172,26 +181,27 @@ Tầng 3 chứa toàn bộ các quy tắc nghiệp vụ thực tế của siêu 
 
 ### 1. Dịch Vụ Xác Thực & Phân Quyền: `AuthManager` (`AuthManager.h` / `.cpp`)
 
-#### 🔹 `bool AuthManager::Login(const string& username, const string& password)`
-- **Mục đích:** Xác thực danh tính người dùng khi đăng nhập vào hệ thống.
+#### 🔹 `AuthResult AuthManager::Login(const string& username, const string& password)`
+- **Mục đích:** Xác thực danh tính người dùng khi đăng nhập vào hệ thống, trả về mã kết quả `AuthResult`.
 - **Thuật toán:**
-  1. Kiểm tra chuỗi rỗng: Nếu `username` hoặc `password` rỗng thì trả về `false`.
-  2. Tra cứu tài khoản trong kho qua Bảng băm: `Account* acc = accountStorage->GetAccount(username)`. Độ phức tạp là $O(1)$.
-  3. Nếu không tìm thấy: Trả về `false`.
+  1. Kiểm tra chuỗi rỗng: Nếu `username` hoặc `password` rỗng thì trả về `AUTH_ERR_EMPTY_INPUT`.
+  2. Tra cứu tài khoản trong kho qua Bảng băm: `Account* acc = storage->GetByUsername(username)`. Độ phức tạp là $O(1)$.
+  3. Nếu không tìm thấy: Trả về `AUTH_ERR_USER_NOT_FOUND`.
   4. Nếu tìm thấy: Gọi `acc->VerifyPassword(password)`.
-  5. Nếu mật khẩu trùng khớp: Lưu địa chỉ vào con trỏ phiên làm việc `currentUser = acc` và trả về `true`.
+  5. Nếu mật khẩu không đúng: Trả về `AUTH_ERR_WRONG_PASSWORD`.
+  6. Nếu mật khẩu trùng khớp: Lưu địa chỉ vào con trỏ phiên làm việc `currentAccount = acc` và trả về `AUTH_SUCCESS`.
 
 #### 🔹 `void AuthManager::Logout()`
 - **Mục đích:** Đăng xuất khỏi hệ thống.
-- **Thuật toán:** Đặt lại con trỏ `currentUser = nullptr`.
+- **Thuật toán:** Đặt lại con trỏ `currentAccount = nullptr`.
 
-#### 🔹 `bool AuthManager::Register(...)`
+#### 🔹 `AuthResult AuthManager::Register(...)`
 - **Mục đích:** Đăng ký tài khoản khách hàng mới.
-- **Thuật toán:** Kiểm tra tài khoản đã tồn tại chưa; nếu chưa, tạo đối tượng `Account` mới với quyền `Role::User` và gọi `accountStorage->AddAccount(newAcc)`.
+- **Thuật toán:** Kiểm tra đầu vào rỗng (`AUTH_ERR_EMPTY_INPUT`), kiểm tra tài khoản đã tồn tại qua `storage->Exists(username)` (`AUTH_ERR_USER_ALREADY_EXISTS`); nếu hợp lệ, tạo đối tượng `Account` mới và gọi `storage->AddAccount(newAcc)`.
 
-#### 🔹 `bool AuthManager::ChangePassword(const string& oldPassword, const string& newPassword)`
+#### 🔹 `AuthResult AuthManager::ChangePassword(const string& oldPassword, const string& newPassword)`
 - **Mục đích:** Đổi mật khẩu tài khoản đang đăng nhập.
-- **Thuật toán:** Xác thực lại `oldPassword`. Nếu đúng, gán mật khẩu mới `currentUser->SetPassword(newPassword)` và gọi `accountStorage->UpdateAccount(*currentUser)`.
+- **Thuật toán:** Kiểm tra đang đăng nhập, xác thực lại `oldPassword`. Nếu đúng, gọi `storage->UpdatePassword(currentAccount->getUsername(), newPassword)`.
 
 ---
 
@@ -295,14 +305,17 @@ Tầng 3 chứa toàn bộ các quy tắc nghiệp vụ thực tế của siêu 
 
 ---
 
-## 🖥️ V. TẦNG 4: ĐIỂM KHỞI CHẠY & KIỂM THỬ (`src/Main.cpp`)
+## 🖥️ V. TẦNG 4: GIAO DIỆN ĐỒ HỌA TRỰC QUAN (`src/UI.cpp`)
 
-Tập tin `src/Main.cpp` đóng vai trò là kịch bản kiểm thử tích hợp tự động toàn diện (Integration Test Suite) để chứng minh tính đúng đắn của toàn bộ 4 tầng kiến trúc trước hội đồng chấm thi:
+Tập tin `src/UI.cpp` sử dụng thư viện đồ họa Dear ImGui kết hợp GLFW/OpenGL3 để cung cấp giao diện trực quan 100%, chia thành 3 màn hình chính:
 
-1. **`TestAccounts()`:** Kiểm tra khởi tạo kho tài khoản, đăng ký người dùng mới, đăng nhập, nạp tiền vào ví và kiểm tra lưu trữ xuống `Accounts.csv`.
-2. **`TestProducts()`:** Kiểm tra nạp danh mục sản phẩm đa hình từ `Products.csv`, tra cứu Bảng băm $O(1)$, kiểm tra thuật toán tìm kiếm theo tên và thuật toán cảnh báo tồn kho thấp.
-3. **`TestCartAndOrder()`:** Kiểm tra quy trình bán hàng hoàn chỉnh: Thêm hàng vào giỏ, trừ tạm tồn kho, thực hiện lệnh Hoàn tác (Undo) LIFO hoàn lại kho, thanh toán `Checkout`, trừ tiền ví, xuất hóa đơn `.txt` và lưu vào `Orders.csv`.
-4. **`TestPolymorphism()`:** Tạo một mảng `vector<Entity*>` chứa hỗn hợp con trỏ của `Account`, `FoodItem`, `ElectronicItem` và `Cart`, sau đó dùng một vòng lặp duy nhất gọi `pEntity->GetInfo()`. Minh chứng trực quan cho **Tính Đa Hình (Polymorphism)** và **Lớp Cơ Sở Trừu Tượng (Abstract Class)**.
+1. **Màn hình Đăng nhập & Đăng ký (`RenderLoginScreen`):** Điều phối xác thực qua `AuthManager`, phân quyền chuyển sang màn hình Admin hoặc Khách hàng.
+2. **Màn hình Bán lẻ & Giỏ hàng (`RenderUserScreen`):** Cho phép khách hàng tìm kiếm, lọc sản phẩm, nhặt hàng vào giỏ (Soft Reservation), Hoàn tác (Undo) LIFO bằng Danh sách liên kết đôi, nạp tiền ví và thanh toán `Checkout` xuất phiếu in nhiệt `.txt`.
+3. **Màn hình Quản trị viên (`RenderAdminScreen`):** Cung cấp 4 thẻ chức năng:
+   - Quản lý kho hàng (CRUD, sửa giá, tồn kho tức thì).
+   - Cảnh báo hàng tồn kho thấp và thực phẩm cận date / quá hạn (`ProductService`).
+   - Thống kê doanh thu, lọc lịch sử đơn hàng theo khoảng ngày và theo khách (`OrderManager`).
+   - Quản lý tài khoản, phân quyền, cấp thêm số dư ví (`AccountStorage`).
 
 ---
 
@@ -312,7 +325,7 @@ Tập tin `src/Main.cpp` đóng vai trò là kịch bản kiểm thử tích h�
 | :--- | :--- | :--- |
 | **Tính Đa Hình (Polymorphism)** | `Libraries/Base.h` & `Libraries/Item.h` | Lớp `Entity` có hàm thuần ảo `virtual string GetInfo() const = 0;`. Các lớp con `Account`, `ShopItem`, `FoodItem`, `ElectronicItem` ghi đè hàm này để tự xuất thông tin đặc thù. Khi duyệt mảng con trỏ cha `Entity*`, chương trình tự động gọi đúng hàm của lớp con lúc chạy. |
 | **Cơ Chế Bóc Tách CSV** | `Libraries/DataManager.cpp` (`ParseCSVLine`) | Tách cột thủ công bằng vòng lặp ký tự kết hợp cờ `inQuotes` theo chuẩn RFC 4180, xử lý an toàn dữ liệu có chứa dấu phẩy lồng trong dấu ngoặc kép. |
-| **Cơ Chế dynamic_cast** | `Libraries/DataManager.cpp` (`SaveProducts`) | Sử dụng `dynamic_cast` để kiểm tra kiểu thực tế của đối tượng con trỏ cha `ShopItem*` lúc chạy, từ đó xuất đúng Hạn sử dụng (Food) hoặc Thời hạn bảo hành (Electronics). |
+| **Cơ Chế dynamic_cast** | `Libraries/ProductStorage.cpp` (`SaveToFile`) | Sử dụng `dynamic_cast` để kiểm tra kiểu thực tế của đối tượng con trỏ cha `ShopItem*` lúc chạy trên RAM, từ đó xuất đúng Hạn sử dụng (FoodItem) hoặc Thời hạn bảo hành / Công suất (ElectronicItem) khi ghi xuống file `Products.csv`. |
 | **Cơ Chế Hoàn Tác (Undo)** | `Libraries/Cart.cpp` (`Undo`) | Áp dụng nguyên lý LIFO (vào sau ra trước) trên Danh sách liên kết đôi. Khi Undo, lấy node ở `tail`, hoàn trả lại số lượng tồn kho vào Bảng băm, rồi ngắt kết nối và giải phóng bộ nhớ của node đó với chi phí $O(1)$. |
 | **Kiến Trúc 4 Tầng** | Cấu trúc thư mục dự án | Hệ thống phân tách độc lập: Tầng 1 (Tệp tin CSV) $\rightarrow$ Tầng 2 (RAM Storage & HashTable) $\rightarrow$ Tầng 3 (Dịch vụ nghiệp vụ & thuật toán) $\rightarrow$ Tầng 4 (Giao diện hiển thị), giúp mã nguồn dễ bảo trì, cô lập lỗi và không bị phụ thuộc vòng. |
 

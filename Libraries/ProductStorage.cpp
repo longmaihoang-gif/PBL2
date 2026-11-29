@@ -93,7 +93,7 @@ bool ProductStorage::SaveToFile() {
 
         vector<string> row;
         row.push_back(item->ProductID);
-        row.push_back(item->Name);
+        row.push_back(item->getName());
         row.push_back(item->Category);
         row.push_back(to_string(item->Price));
         row.push_back(to_string(item->QuantityRemaining));
@@ -168,7 +168,7 @@ bool ProductStorage::UpdateProduct(ShopItem* updatedItem) {
     }
 
     // Cap nhat cac thuoc tinh co ban
-    existing->Name = updatedItem->Name;
+    existing->setName(updatedItem->getName());
     existing->Category = updatedItem->Category;
     existing->Price = updatedItem->Price;
     existing->QuantityRemaining = updatedItem->QuantityRemaining;

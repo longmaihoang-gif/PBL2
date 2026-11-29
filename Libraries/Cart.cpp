@@ -34,7 +34,7 @@ bool Cart::AddItem(ShopItem* product, int quantity) {
     product->QuantityRemaining -= quantity;
 
     // Tao du lieu muc gio hang
-    CartItem item(product->ProductID, product->Name, product->Category, quantity, product->Price);
+    CartItem item(product->ProductID, product->getName(), product->Category, quantity, product->Price);
 
     // Tao node moi su dung Node<CartItem>
     Node<CartItem>* newNode = new Node<CartItem>(item);

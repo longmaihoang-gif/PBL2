@@ -35,10 +35,11 @@ vector<ShopItem*> ProductService::SearchByName(const string& keyword) {
         ShopItem* item = allItems[i];
         if (item == nullptr) continue;
 
+        string itemName = item->getName();
         string lowerName = "";
-        int nameLen = (int)item->Name.length();
+        int nameLen = (int)itemName.length();
         for (int j = 0; j < nameLen; j++) {
-            lowerName += (char)tolower((unsigned char)item->Name[j]);
+            lowerName += (char)tolower((unsigned char)itemName[j]);
         }
 
         if (lowerName.find(lowerKey) != string::npos) {

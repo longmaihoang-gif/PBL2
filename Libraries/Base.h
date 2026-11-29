@@ -5,9 +5,10 @@
 //  ENTITY: Lop thuc the co so truu tuong
 // =================================================================
 class Entity {
-    public:
+    protected:
         std::string Name;
 
+    public:
         Entity(const std::string& name = "") : Name(name) {}
         virtual ~Entity() {}
 

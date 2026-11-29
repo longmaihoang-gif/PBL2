@@ -564,7 +564,7 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
 
                     // Cột 2: Tên SP
                     ImGui::TableSetColumnIndex(1);
-                    ImGui::Text("%s", item->Name.c_str());
+                    ImGui::Text("%s", item->getName().c_str());
 
                     // Cột 3: Loại
                     ImGui::TableSetColumnIndex(2);
@@ -614,7 +614,7 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
                     if (ImGui::Button(btnID.c_str())) {
                         if (activeCart != nullptr) {
                             if (activeCart->AddItem(item, buyQuantity[safeIdx])) {
-                                userActionMsg = "Da them " + to_string(buyQuantity[safeIdx]) + " " + item->Name + " vao gio hang!";
+                                userActionMsg = "Da them " + to_string(buyQuantity[safeIdx]) + " " + item->getName() + " vao gio hang!";
                             } else {
                                 userActionMsg = "Khong the them! So luong ton kho khong du.";
                             }
@@ -1126,7 +1126,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                     ImGui::Text("%s", item->ProductID.c_str());
 
                     ImGui::TableSetColumnIndex(1);
-                    ImGui::Text("%s", item->Name.c_str());
+                    ImGui::Text("%s", item->getName().c_str());
 
                     ImGui::TableSetColumnIndex(2);
                     ImGui::Text("%s", item->Category.c_str());
@@ -1158,7 +1158,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.45f, 0.70f, 1.0f));
                     if (ImGui::Button(editBtn.c_str(), ImVec2(50, 24))) {
                         editProdID = item->ProductID;
-                        strcpy(editProdName, item->Name.c_str());
+                        strcpy(editProdName, item->getName().c_str());
                         editProdPrice = (int)item->Price;
                         editProdQty = item->QuantityRemaining;
                         showEditProdModal = true;
@@ -1224,7 +1224,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                         ImGui::Text("%s", lowStock[i]->ProductID.c_str());
 
                         ImGui::TableSetColumnIndex(1);
-                        ImGui::Text("%s", lowStock[i]->Name.c_str());
+                        ImGui::Text("%s", lowStock[i]->getName().c_str());
 
                         ImGui::TableSetColumnIndex(2);
                         ImGui::Text("%s", lowStock[i]->Category.c_str());
@@ -1286,7 +1286,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                         ImGui::Text("%s", nearExpiry[i]->ProductID.c_str());
 
                         ImGui::TableSetColumnIndex(1);
-                        ImGui::Text("%s", nearExpiry[i]->Name.c_str());
+                        ImGui::Text("%s", nearExpiry[i]->getName().c_str());
 
                         ImGui::TableSetColumnIndex(2);
                         ImGui::Text("%s", nearExpiry[i]->ManufactureDate.c_str());
@@ -1587,7 +1587,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
             } else {
                 ShopItem* target = productStorage.GetByID(editProdID);
                 if (target != nullptr) {
-                    target->Name = editProdName;
+                    target->setName(editProdName);
                     target->Price = editProdPrice;
                     target->QuantityRemaining = editProdQty;
                     if (productStorage.UpdateProduct(target)) {
