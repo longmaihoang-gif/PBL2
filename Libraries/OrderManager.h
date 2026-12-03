@@ -7,14 +7,14 @@
 #include "OrderStorage.h"
 
 // =================================================================
-//  ORDER MANAGER: Tang xu ly thuat toan & nghiep vu thanh toan (Tang 3)
+//  ORDER MANAGER: Lop xu ly thanh toan va thong ke don hang
 //  - Dieu phoi quy trinh Checkout: tru vi tien, luu CSV va in phieu txt
 //  - Cung cap cac thuat toan thong ke doanh thu va loc lich su don hang
 // =================================================================
 class OrderManager {
 private:
-    OrderStorage* orderStorage;         // Con tro kho don hang (Tang 2: Data Access Layer)
-    AccountStorage* accountStorage;     // Con tro kho tai khoan de dong bo so du vi tien (Tang 2)
+    OrderStorage* orderStorage;         // Con tro toi lop luu tru don hang
+    AccountStorage* accountStorage;     // Con tro toi lop luu tru tai khoan de dong bo so du vi tien
     std::string invoiceFolderPath;      // Duong dan thu muc luu phieu in hoa don .txt
 
     // Sinh ma don hang tu dong (VD: ORD1003)
@@ -43,12 +43,12 @@ public:
     // Kiem tra trang thai nap du lieu tu tep
     bool IsLoaded() const;
 
-    // Gan kho don hang va kho tai khoan (Dependency Injection)
+    // Gan con tro toi lop luu tru don hang va tai khoan
     void SetOrderStorage(OrderStorage* ordStorage) { orderStorage = ordStorage; }
     void SetAccountStorage(AccountStorage* accStorage) { accountStorage = accStorage; }
 
     // =============================================================
-    //  NGHIEP VU THANH TOAN (CHECKOUT FLOW)
+    //  NGHIEP VU THANH TOAN
     // =============================================================
     bool Checkout(Cart& cart, 
                   Account& customer, 
@@ -58,7 +58,7 @@ public:
                   std::string* outReceiptPath = nullptr);
 
     // =============================================================
-    //  NGHIEP VU THONG KE & BAO CAO (ANALYTICS)
+    //  NGHIEP VU THONG KE & BAO CAO
     // =============================================================
 
     // Tinh tong doanh thu toan bo don hang

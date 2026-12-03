@@ -5,7 +5,7 @@
 #include "ProductStorage.h"
 
 // =================================================================
-//  PRODUCT SERVICE: Tang xu ly thuat toan & nghiep vu hang hoa (Tang 3)
+//  PRODUCT SERVICE: Lop xu ly tim kiem, loc va canh bao hang hoa
 //  - Thuat toan tim kiem chuoi con khong phan biet hoa thuong
 //  - Thuat toan loc san pham theo phan loai
 //  - Thuat toan canh bao hang ton kho thap (< 5)
@@ -19,7 +19,7 @@ public:
     ProductService(ProductStorage* productStorage = nullptr);
     ~ProductService();
 
-    // Gan kho luu tru san pham (Dependency Injection)
+    // Gan con tro toi lop luu tru san pham
     void SetStorage(ProductStorage* productStorage) { storage = productStorage; }
 
     // Thuat toan tim kiem san pham theo ten (khong phan biet hoa thuong)

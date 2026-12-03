@@ -84,7 +84,7 @@ bool AccountStorage::Exists(const string& username) {
     return accountTable.Contains(username);
 }
 
-// Them tai khoan moi (Write-Through: Nap RAM va ghi them dong vao CSV)
+// Them tai khoan moi vao RAM va ghi them dong vao tep CSV
 bool AccountStorage::AddAccount(const Account& acc) {
     if (Exists(acc.getUsername())) {
         return false;

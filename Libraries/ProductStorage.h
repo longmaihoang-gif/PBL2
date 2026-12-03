@@ -7,9 +7,9 @@
 using namespace std;
 
 // =================================================================
-//  PRODUCT STORAGE: He thong trung gian quan ly kho hang (Repository)
+//  PRODUCT STORAGE: Lop quan ly danh sach san pham tren RAM va tep CSV
 //  - Dong vai tro cau noi duy nhat giua Bang bam (RAM) va Tep CSV (Disk)
-//  - Ap dung co che Write-Through dam bao dong bo du lieu tuc thi
+//  - Tu dong luu xuong tep CSV khi them, sua, xoa du lieu
 // =================================================================
 class ProductStorage {
 private:

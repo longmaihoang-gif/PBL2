@@ -8,8 +8,8 @@ using namespace std;
 
 // =================================================================
 //  DATA MANAGER: Module quan ly doc, ghi va boc tach tep CSV thuan tuy
-//  - Khong phu thuoc vao bat ky thuc the nghiep vu nao (Decoupled CSV Engine)
-//  - Ho tro boc tach dong CSV chuan RFC 4180
+//  - Khong phu thuoc vao cac lop nghiep vu khac
+//  - Ho tro boc tach dong CSV co dau ngoac kep
 // =================================================================
 class DataManager {
 public:

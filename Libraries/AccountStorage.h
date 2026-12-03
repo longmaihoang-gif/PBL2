@@ -9,7 +9,7 @@ using namespace std;
 // =================================================================
 //  ACCOUNT STORAGE: He thong trung gian quan ly du lieu tai khoan
 //  - Dong vai tro cau noi duy nhat giua Bang bam (RAM) va Tep CSV (Disk)
-//  - Ap dung co che Write-Through dam bao khong xung dot du lieu
+//  - Tu dong luu xuong tep CSV khi them, sua, xoa du lieu
 // =================================================================
 class AccountStorage {
 private:

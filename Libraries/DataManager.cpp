@@ -4,7 +4,7 @@
 using namespace std;
 
 // =================================================================
-//  Boc tach mot dong CSV ho tro dau ngoac kep (RFC 4180)
+//  Boc tach mot dong CSV ho tro dau ngoac kep
 // =================================================================
 vector<string> DataManager::ParseCSVLine(const string &line) {
     vector<string> result;

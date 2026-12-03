@@ -95,7 +95,7 @@ string OrderManager::GenerateOrderID() {
 }
 
 // =================================================================
-//  NGHIEP VU THANH TOAN (CHECKOUT FLOW)
+//  NGHIEP VU THANH TOAN
 // =================================================================
 
 bool OrderManager::Checkout(Cart& cart, 
@@ -133,7 +133,7 @@ bool OrderManager::Checkout(Cart& cart,
     string newOrderID = GenerateOrderID();
     string itemsSummary = cart.GetItemsSummary();
 
-    // 5. Luu ban ghi vao kho luu tru don hang (Tang 2: OrderStorage)
+    // 5. Luu ban ghi vao lop luu tru don hang
     OrderRecord newOrder(newOrderID, customer.getUID(), customer.getName(), finalDate, (unsigned long long)totalAmount, itemsSummary);
     if (orderStorage != nullptr) {
         orderStorage->AddOrder(newOrder);
@@ -158,7 +158,7 @@ bool OrderManager::Checkout(Cart& cart,
 }
 
 // =================================================================
-//  NGHIEP VU THONG KE & BAO CAO (ANALYTICS)
+//  NGHIEP VU THONG KE & BAO CAO
 // =================================================================
 
 // Tinh tong doanh thu toan bo don hang

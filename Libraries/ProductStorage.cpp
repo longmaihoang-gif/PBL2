@@ -143,7 +143,7 @@ bool ProductStorage::Exists(const string& productID) {
     return productTable.Contains(productID);
 }
 
-// Them san pham moi (Write-Through: Nap RAM va luu vao CSV)
+// Them san pham moi vao RAM va luu xuong tep CSV
 bool ProductStorage::AddProduct(ShopItem* newItem) {
     if (newItem == nullptr || Exists(newItem->ProductID)) {
         return false;

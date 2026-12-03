@@ -19,7 +19,7 @@ struct OrderRecord {
 };
 
 // =================================================================
-//  ORDER STORAGE: He thong trung gian quan ly lich su don hang (Tang 2: Data Access Layer)
+//  ORDER STORAGE: Lop quan ly lich su don hang tren RAM va tep CSV
 //  - Quan ly danh sach don hang tren RAM
 //  - Dong bo doc va ghi truc tiep voi tep Orders.csv
 // =================================================================
@@ -47,7 +47,7 @@ public:
     // Kiem tra trang thai nap file thanh cong
     bool IsLoaded() const { return isLoadedSuccessfully; }
 
-    // Them mot don hang moi vao RAM va ghi noi tiep vao file CSV (Write-Through)
+    // Them mot don hang moi vao RAM va ghi noi tiep vao file CSV
     bool AddOrder(const OrderRecord& order);
 
     // Lay so luong don hang hien co

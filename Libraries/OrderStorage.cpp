@@ -63,7 +63,7 @@ bool OrderStorage::SaveToFile() {
     return DataManager::WriteCSV(dataFilePath, header, rows);
 }
 
-// Them don hang moi: Luu tren RAM va ghi noi tiep xuong CSV (Write-Through)
+// Them don hang moi vao RAM va ghi noi tiep xuong tep CSV
 bool OrderStorage::AddOrder(const OrderRecord& order) {
     orderList.push_back(order);
     vector<string> row;

@@ -18,7 +18,7 @@ Cart::~Cart() {
 }
 
 // =================================================================
-//  Them san pham vao gio hang (Soft Reservation kho hang)
+//  Them san pham vao gio hang (Tru tam ton kho tren RAM)
 // =================================================================
 bool Cart::AddItem(ShopItem* product, int quantity) {
     if (product == nullptr || quantity <= 0) { //sp ko tồn tại hoặc mã sp sai 
@@ -55,7 +55,7 @@ bool Cart::AddItem(ShopItem* product, int quantity) {
 }
 
 // =================================================================
-//  Hoan tac thao tac them gan nhat (Undo LIFO)
+//  Hoan tac thao tac them gan nhat (Undo)
 // =================================================================
 bool Cart::Undo(HashTable<ShopItem*> &productTable, CartItem &undoneItem) {
     if (IsEmpty()) {
