@@ -167,8 +167,8 @@
   * *Thuộc tính private:* `UID` (Mã định danh), `Username`, `Password`, `Permission` (Role), và đối tượng ví tiền `Wallet UserWallet`.
 * **Dòng 38–41:** `bool VerifyPassword(const string& inputPassword) const`  
   * *Tác dụng:* So khớp chuỗi `Password == inputPassword`. Giấu biến `Password` trong private để đảm bảo tính đóng gói.
-* **Dòng 48–50:** `bool costBalance(...)` và `addBalance(...)`  
-  * *Tác dụng:* Hàm ủy quyền (Delegation), gọi trực tiếp hàm của đối tượng `UserWallet` bên trong.
+* **Dòng 55 & 59–61:** `Wallet& getWallet()` và `bool costBalance(unsigned long long amount)`  
+  * *Tác dụng:* `costBalance` là hàm ủy quyền (Delegation), gọi trực tiếp `UserWallet.CostMoney(amount)` để khấu trừ tiền khi thanh toán. Khi cần nạp tiền vào ví của tài khoản, bên ngoài gọi qua `acc->getWallet().AddMoney(amount)` (lớp `Account` không khai báo riêng hàm `addBalance`).
 
 ---
 
@@ -205,7 +205,7 @@
     - `if (tail == nullptr) head = nullptr;`: Nếu giỏ hết sạch thì reset `head`.
 * **Dòng 93–114:** `void Cart::Clear(HashTable<ShopItem*> *productTableToRestore)`  
   * *Tác dụng:* Xóa sạch giỏ hàng. Nếu truyền bảng băm vào (khách hủy giỏ), chạy vòng lặp cộng trả lại toàn bộ tồn kho. Nếu truyền `nullptr` (sau khi thanh toán thành công), chỉ giải phóng bộ nhớ các node mà không hoàn kho.
-* **Dòng 234–287:** `bool Cart::ExportReceiptTXT(...)`  
+* **Dòng 244–297:** `bool Cart::ExportReceiptTXT(...)`  
   * *Tác dụng:* Dùng `ofstream outFile(filePath)` xuất hóa đơn bán lẻ dạng bảng ra tệp văn bản `Invoices/HD_ORDxxxx.txt`. Sử dụng `<iomanip>` (`setw`, `left`, `right`) để căn chỉnh lề thẳng hàng như phiếu in nhiệt siêu thị.
 
 ---
@@ -225,11 +225,8 @@
 * **Dòng 70–89:** `bool DataManager::ReadCSV(...)`  
   * *Tác dụng:* Mở file bằng `ifstream inFile(filePath)`. Nếu `skipHeader == true`, gọi `getline` 1 lần để bỏ qua dòng tiêu đề. Lặp `while (getline(inFile, line))` đưa từng dòng vào `ParseCSVLine` rồi lưu vào ma trận `vector<vector<string>> rows`.
 * **Dòng 118–133:** `bool DataManager::AppendCSVRow(...)`  
-  * *Tác dụng:* Mở file bằng `ofstream outFile(filePath, ios::app);`. Cờ `ios::app` giúp con trỏ nhảy ngay xuống cuối file để ghi thêm 1 dòng mới mà không cần đọc lại hay xóa file cũ, cực kỳ tối ưu cho việc ghi đơn hàng mới vào `Orders.csv`.
-* **Dòng 200–236:** `bool DataManager::LoadProducts(...)`  
-  * *Tác dụng:* Đọc `Products.csv`. Đọc cột `Category`: nếu là `"Food"` gọi `new FoodItem(...)`, nếu là `"Electronics"` gọi `new ElectronicItem(...)`, rồi đẩy con trỏ cha vào `vector<ShopItem*> productList`.
-* **Dòng 239–281:** `bool DataManager::SaveProducts(...)`  
-  * *Tác dụng:* Ghi danh mục sản phẩm xuống file CSV. Dùng toán tử `dynamic_cast<const FoodItem*>(item)` và `dynamic_cast<const ElectronicItem*>(item)` để nhận diện đúng kiểu con tại thời gian chạy (Runtime) để lấy đúng hạn sử dụng của đồ ăn hoặc số tháng bảo hành của đồ điện tử ghi vào các cột tương ứng.
+  * *Tác dụng:* Mở file bằng `ofstream outFile(filePath, ios::app);`. Cờ `ios::app` giúp con trỏ nhảy ngay xuống cuối file để ghi thêm 1 dòng mới mà không cần đọc lại hay xóa file cũ, cực kỳ tối ưu cho việc ghi đơn hàng mới vào `Orders.csv`.  
+  *(Lưu ý: `DataManager` là CSV Engine độc lập chỉ gồm 5 hàm xử lý CSV thuần túy; logic chuyển đổi dữ liệu sang `Account`, `ShopItem*`, `OrderRecord` nằm trong các lớp `*Storage`.)*
 
 ---
 
@@ -238,11 +235,17 @@
 ### `ProductStorage.cpp` (Kho dữ liệu RAM)
 * **Dòng 11–14:** Constructor tự động gọi `LoadFromFile()` để nạp toàn bộ hàng hóa từ `Products.csv` vào Bảng băm `productTable`.
 * **Dòng 16–24:** Destructor gọi `productTable.GetAllValues()` duyệt qua từng con trỏ `ShopItem*` để gọi lệnh `delete` giải phóng vùng nhớ Heap sạch sẽ, tránh rò rỉ RAM.
-* **Dòng 63–69:** `ShopItem* ProductStorage::GetByID(const string& productID)`  
+* **Dòng 31–83:** `bool ProductStorage::LoadFromFile()`  
+  * *Tác dụng:* Đọc `Products.csv` qua `DataManager::ReadCSV`. Tùy cột `Category` là `"Food"` hay `"Electronics"` mà cấp phát đa hình `new FoodItem(...)` hoặc `new ElectronicItem(...)`, rồi chèn vào Bảng băm `productTable`.
+* **Dòng 86–126:** `bool ProductStorage::SaveToFile()`  
+  * *Tác dụng:* Trích xuất toàn bộ con trỏ `ShopItem*` từ `productTable`, dùng `dynamic_cast<FoodItem*>(item)` và `dynamic_cast<ElectronicItem*>(item)` để lấy đúng thuộc tính chuyên biệt xuất thành từng cột rồi gọi `DataManager::WriteCSV`.
+* **Dòng 133–139:** `ShopItem* ProductStorage::GetByID(const string& productID)`  
   * *Tác dụng:* Tra cứu sản phẩm trong Bảng băm với tốc độ $O(1)$.
-* **Dòng 77–87:** `bool ProductStorage::AddProduct(ShopItem* newItem)`  
+* **Dòng 147–157:** `bool ProductStorage::AddProduct(ShopItem* newItem)`  
   * *Tác dụng:* Cơ chế Write-Through: Kiểm tra trùng mã $\rightarrow$ `productTable.Insert(...)` vào RAM $\rightarrow$ gọi ngay `SaveToFile()` ghi xuống CSV.
-* **Dòng 156–170:** `bool ProductStorage::RemoveProduct(const string& productID)`  
+* **Dòng 160–193:** `bool ProductStorage::UpdateProduct(ShopItem* updatedItem)`  
+  * *Tác dụng:* Cập nhật thuộc tính cơ bản và dùng `dynamic_cast` cập nhật thuộc tính riêng của `FoodItem`/`ElectronicItem`, sau đó gọi `SaveToFile()`.
+* **Dòng 226–240:** `bool ProductStorage::RemoveProduct(const string& productID)`  
   * *Tác dụng:* Xóa sản phẩm: Xóa khỏi Bảng băm `productTable.Remove`, gọi `delete itemToDelete` thu hồi RAM, và gọi `SaveToFile()` đồng bộ lại CSV.
 
 ### `ProductService.cpp` (Nghiệp vụ thông minh)
@@ -258,8 +261,9 @@
 # 9. `Libraries/OrderStorage.cpp` & `OrderManager.cpp`
 
 ### `OrderStorage.cpp` (Lưu trữ đơn hàng)
-* **Dòng 34–37:** `bool OrderStorage::AddOrder(const OrderRecord& order)`  
-  * *Tác dụng:* Lưu đơn hàng mới vào `orderList` trên RAM và gọi `DataManager::AppendOrder` ghi nối tiếp vào đuôi file `Orders.csv`.
+* **Dòng 23–64:** `LoadFromFile()` và `SaveToFile()` đọc/ghi toàn bộ danh sách đơn hàng giữa `orderList` (`vector<OrderRecord>`) và `Orders.csv`.
+* **Dòng 67–77:** `bool OrderStorage::AddOrder(const OrderRecord& order)`  
+  * *Tác dụng:* Lưu đơn hàng mới vào `orderList` trên RAM và gọi `DataManager::AppendCSVRow` ghi nối tiếp vào đuôi file `Orders.csv`.
 
 ### `OrderManager.cpp` (Điều phối thanh toán)
 * **Dòng 30–36:** `string OrderManager::GetCurrentDateTime()`  
@@ -267,15 +271,16 @@
 * **Dòng 79–95:** `string OrderManager::GenerateOrderID()`  
   * *Tác dụng:* Tự động sinh mã đơn hàng tuần tự. Quét toàn bộ danh sách đơn cũ, tìm mã số lớn nhất (ví dụ `1005`) rồi cộng thêm 1 thành `ORD1006`.
 * **Dòng 101–158:** `bool OrderManager::Checkout(Cart& cart, Account& customer, ...)`  
-  * *Tác dụng:* **Quy trình thanh toán toàn diện 8 bước:**  
-    1. Kiểm tra giỏ rỗng và kiểm tra số dư ví: `customer.costBalance(totalAmount)`.  
-    2. Cập nhật số dư mới của khách vào `Accounts.csv` qua `accountStorage->UpdateAccount`.  
-    3. Lấy ngày giờ thực tế `GetCurrentDateTime()`.  
-    4. Sinh mã đơn hàng mới `GenerateOrderID()`.  
-    5. Tạo `OrderRecord` và lưu vào `Orders.csv` qua `orderStorage->AddOrder`.  
-    6. Xuất hóa đơn ra file text qua `cart.ExportReceiptTXT`.  
-    7. Dọn sạch giỏ hàng bằng `cart.Clear(nullptr)` (không hoàn kho).
+  * *Tác dụng:* **Quy trình thanh toán toàn diện:**  
+    1. Kiểm tra giỏ rỗng (`cart.IsEmpty()`) và tổng tiền hợp lệ (`totalAmount > 0`).  
+    2. Kiểm tra và khấu trừ số dư ví: `customer.costBalance(totalAmount)`.  
+    3. Cập nhật số dư mới của khách vào `Accounts.csv` qua `accountStorage->UpdateAccount(customer)`.  
+    4. Lấy ngày giờ thực tế `GetCurrentDateTime()`.  
+    5. Sinh mã đơn hàng mới `GenerateOrderID()`.  
+    6. Tạo `OrderRecord` và lưu vào `Orders.csv` qua `orderStorage->AddOrder`.  
+    7. Xuất hóa đơn ra file text qua `cart.ExportReceiptTXT`.  
+    8. Dọn sạch giỏ hàng bằng `cart.Clear(nullptr)` (không hoàn kho).
 * **Dòng 165–173:** `unsigned long long OrderManager::GetTotalRevenue() const`  
   * *Tác dụng:* Chạy vòng lặp cộng dồn `TotalAmount` của tất cả đơn hàng để tính tổng doanh thu toàn cửa hàng.
-* **Dòng 182–194:** `FilterByDate(fromDate, toDate)` và `FilterByCustomer(uid)`  
+* **Dòng 182–209:** `FilterByDate(fromDate, toDate)` và `FilterByCustomer(uid)`  
   * *Tác dụng:* Lọc báo cáo tài chính theo khoảng thời gian và lọc lịch sử mua sắm riêng của từng khách hàng.

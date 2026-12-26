@@ -30,21 +30,21 @@ Module này chịu trách nhiệm làm việc trực tiếp với đĩa cứng, 
 - **Đầu vào:** `line` (chuỗi văn bản 1 dòng từ file CSV).
 - **Đầu ra:** `vector<string>` chứa từng ô dữ liệu đã được tách sạch sẽ.
 - **Thuật toán chi tiết:**
-  1. Khởi tạo một chuỗi tạm `cell` để chứa nội dung từng ô và một biến cờ `bool inQuotes = false` để đánh dấu đang nằm trong dấu ngoặc kép.
+  1. Khởi tạo một chuỗi tạm `token` để chứa nội dung từng ô và một biến cờ `bool insideQuotes = false` để đánh dấu đang nằm trong dấu ngoặc kép.
   2. Dùng vòng lặp `for` duyệt qua từng ký tự `c` trong chuỗi:
-     - Nếu gặp dấu ngoặc kép `"`: Đảo trạng thái cờ `inQuotes = !inQuotes` (nếu có dấu kép lồng `""`, coi là 1 ký tự ngoặc kép).
-     - Nếu gặp dấu phẩy `,` và `inQuotes == false`: Nghĩa là đã kết thúc một ô, đẩy `cell` vào vector kết quả và xóa trắng `cell` để đọc ô tiếp theo.
-     - Các trường hợp ký tự khác: Nối ký tự `c` vào đuôi `cell`.
-  3. Sau khi kết thúc vòng lặp, đẩy ô cuối cùng `cell` vào vector và trả về kết quả.
+     - Nếu gặp dấu ngoặc kép `"`: Nếu đang ở trong ngoặc kép và ký tự kế tiếp cũng là `"` (dấu kép lồng `""`) thì nối 1 dấu `"` vào `token` và nhảy qua ký tự kế (`i++`); ngược lại thì đảo trạng thái cờ `insideQuotes = !insideQuotes`.
+     - Nếu gặp dấu phẩy `,` và `insideQuotes == false`: Nghĩa là đã kết thúc một ô, đẩy `token` vào `result` và xóa trắng `token` để đọc ô tiếp theo.
+     - Các trường hợp ký tự khác (trừ `\r`): Nối ký tự `c` vào đuôi `token`.
+  3. Sau khi kết thúc vòng lặp, đẩy ô cuối cùng `token` vào `result` và trả về kết quả.
 - **Câu hỏi vấn đáp thường gặp:**
   - *Tại sao không dùng `stringstream` với `getline(ss, cell, ',')` cho ngắn?*
     -> `getline` theo dấu phẩy sẽ bị lỗi nếu tên sản phẩm hoặc địa chỉ có dấu phẩy bên trong (ví dụ: `"Sữa chua, vị dâu"` sẽ bị cắt đôi thành 2 cột sai lệch). Hàm tự viết này giải quyết triệt để vấn đề đó.
 
 ---
 
-#### 🔹 `string DataManager::EscapeCSV(const string &field)`
+#### 🔹 `string DataManager::EscapeCSV(const string &text)`
 - **Mục đích:** Chuẩn hóa một chuỗi trước khi ghi xuống file CSV. Nếu chuỗi có chứa dấu phẩy `,`, dấu ngoặc kép `"` hoặc ký tự xuống dòng `\n`, hàm sẽ bọc chuỗi trong cặp ngoặc kép và nhân đôi dấu ngoặc kép bên trong.
-- **Đầu vào:** `field` (chuỗi văn bản cần ghi).
+- **Đầu vào:** `text` (chuỗi văn bản cần ghi).
 - **Đầu ra:** Chuỗi đã được định dạng an toàn cho file CSV.
 - **Thuật toán:**
   1. Kiểm tra xem chuỗi có chứa ký tự đặc biệt (`,`, `"`, `\n`) hay không.
@@ -115,8 +115,8 @@ Tầng 2 đóng vai trò quản lý dữ liệu trên RAM, cung cấp các hàm 
 - `virtual string GetInfo() const = 0;`: **Hàm thuần ảo (Pure Virtual Function)**. Biến `Entity` thành lớp trừu tượng, buộc mọi lớp con (`Account`, `ShopItem`, `Cart`) phải tự định nghĩa cách hiển thị thông tin đặc trưng của mình.
 
 #### 🔹 Lớp Ví Tiền `Wallet` (`Trade.h`)
-- `addBalance(amount)`: Cộng thêm tiền vào ví khách hàng.
-- `costBalance(cost)`: Kiểm tra nếu số dư `Balance >= cost` thì trừ tiền và trả về `true`; nếu không đủ tiền thì giữ nguyên số dư và trả về `false`. Đảm bảo số dư ví không bao giờ bị âm.
+- `AddMoney(amount)`: Cộng thêm tiền vào ví khách hàng.
+- `CostMoney(amount)`: Kiểm tra nếu số dư `Balance >= amount` thì trừ tiền và trả về `true`; nếu không đủ tiền thì giữ nguyên số dư và trả về `false`. Đảm bảo số dư ví không bao giờ bị âm.
 
 #### 🔹 Lớp Tài Khoản `Account` (`Account.h`)
 - `VerifyPassword(pwd)`: So sánh chuỗi mật khẩu người dùng nhập vào với mật khẩu lưu trong đối tượng.
@@ -210,7 +210,7 @@ Tầng 3 chứa toàn bộ các quy tắc nghiệp vụ thực tế của siêu 
 #### 🔹 `vector<ShopItem*> ProductService::SearchByName(const string& keyword)`
 - **Mục đích:** Tìm kiếm các sản phẩm có tên chứa từ khóa `keyword` (không phân biệt chữ hoa, chữ thường).
 - **Thuật toán:**
-  1. Lấy toàn bộ danh sách sản phẩm từ `productStorage->GetAllProducts()`.
+  1. Lấy toàn bộ danh sách sản phẩm từ `storage->GetAllProducts()`.
   2. Chuyển đổi từ khóa tìm kiếm sang chữ thường (lowercase) bằng vòng lặp ký tự.
   3. Duyệt từng sản phẩm trong danh sách:
      - Chuyển tên sản phẩm sang chữ thường.
@@ -219,8 +219,8 @@ Tầng 3 chứa toàn bộ các quy tắc nghiệp vụ thực tế của siêu 
   4. Trả về mảng các sản phẩm khớp với từ khóa.
 
 #### 🔹 `vector<ShopItem*> ProductService::GetLowStockProducts(int threshold)`
-- **Mục đích:** Thuật toán lọc các mặt hàng sắp hết hàng (tồn kho dưới mức cảnh báo `threshold`, mặc định là 5) để quản lý nhập thêm hàng.
-- **Thuật toán:** Duyệt qua toàn bộ sản phẩm, so sánh điều kiện `item->QuantityRemaining <= threshold` và gom vào mảng kết quả.
+- **Mục đích:** Thuật toán lọc các mặt hàng sắp hết hàng (tồn kho dưới mức cảnh báo `threshold`, mặc định là `< 5`) để quản lý nhập thêm hàng.
+- **Thuật toán:** Duyệt qua toàn bộ sản phẩm, so sánh điều kiện `item->QuantityRemaining < threshold` và gom vào mảng kết quả.
 
 #### 🔹 `vector<FoodItem*> ProductService::GetExpiringFoodProducts(const string& targetDateStr)`
 - **Mục đích:** Thuật toán cảnh báo thực phẩm đã hết hạn hoặc sắp hết hạn so với mốc ngày chỉ định.
@@ -230,9 +230,9 @@ Tầng 3 chứa toàn bộ các quy tắc nghiệp vụ thực tế của siêu 
   3. Với mỗi thực phẩm, gọi hàm kiểm tra ngày: `IsDateExpiredOrNear(food->ExpiryDate, targetDateStr)`.
   4. Gom các mặt hàng vi phạm vào danh sách cảnh báo.
 
-#### 🔹 `bool ProductService::IsDateInRange(const string& dateStr, const string& fromDate, const string& toDate)`
-- **Mục đích:** Kiểm tra một chuỗi ngày (định dạng chuẩn `YYYY-MM-DD`) có nằm trong khoảng thời gian từ `fromDate` đến `toDate` hay không.
-- **Thuật toán:** Do định dạng ngày được chuẩn hóa dạng năm-tháng-ngày (`YYYY-MM-DD`), thứ tự bảng chữ cái trùng khớp hoàn toàn với thứ tự thời gian. Thuật toán chỉ cần so sánh chuỗi trực tiếp: `dateStr >= fromDate && dateStr <= toDate`.
+#### 🔹 `bool ProductService::IsDateExpiredOrNear(const string& expiryDate, const string& alertDate)`
+- **Mục đích:** Kiểm tra một chuỗi ngày hạn sử dụng (định dạng chuẩn `YYYY-MM-DD`) đã đến hoặc quá mốc ngày cảnh báo `alertDate` hay chưa.
+- **Thuật toán:** Kiểm tra định dạng `YYYY-MM-DD` an toàn (tránh crash nếu chuỗi là `"-"`), sau đó do định dạng năm-tháng-ngày có thứ tự từ điển trùng khớp thứ tự thời gian nên chỉ cần so sánh chuỗi trực tiếp: `expiryDate <= alertDate`.
 
 ---
 
@@ -275,7 +275,7 @@ Tầng 3 chứa toàn bộ các quy tắc nghiệp vụ thực tế của siêu 
   5. Gọi `delete curr` để thu hồi bộ nhớ từng node.
   6. Đặt lại `head = nullptr`, `tail = nullptr`, `totalItems = 0`.
 
-#### 🔹 `void Cart::ExportReceiptTXT(...)`
+#### 🔹 `bool Cart::ExportReceiptTXT(...)`
 - **Mục đích:** Xuất hóa đơn bán lẻ dạng phiếu in nhiệt định dạng `.txt` vào thư mục `Invoices/`.
 - **Thuật toán:** Mở luồng ghi `ofstream outFile(filePath)`, sử dụng thư viện `<iomanip>` với các hàm `setw`, `left`, `right` để căn lề ngay ngắn từng cột: Tên món, Số lượng, Đơn giá, Thành tiền; cuối cùng in tổng tiền thanh toán và lời cảm ơn.
 
@@ -287,7 +287,7 @@ Tầng 3 chứa toàn bộ các quy tắc nghiệp vụ thực tế của siêu 
 - **Mục đích:** Thực hiện toàn bộ quy trình thanh toán hóa đơn an toàn theo chuẩn giao dịch (Transaction).
 - **Thuật toán 4 bước chi tiết:**
   1. **Bước 1 (Kiểm tra):** Nếu giỏ hàng rỗng (`cart.IsEmpty()`) hoặc tổng tiền $\le 0$, trả về `false`.
-  2. **Bước 2 (Trừ tiền ví):** Gọi `customer.costBalance(totalAmount)`. Nếu ví không đủ tiền, lập tức dừng lại trả về `false`, không trừ tiền và không tạo đơn hàng. Nếu đủ tiền, số dư ví tự động giảm và gọi `accountStorage->SaveToFile()` để lưu ngay số dư mới xuống đĩa.
+  2. **Bước 2 (Trừ tiền ví):** Gọi `customer.costBalance(totalAmount)`. Nếu ví không đủ tiền, lập tức dừng lại trả về `false`, không trừ tiền và không tạo đơn hàng. Nếu đủ tiền, số dư ví tự động giảm và gọi `accountStorage->UpdateAccount(customer)` để đồng bộ số dư mới xuống đĩa.
   3. **Bước 3 (Ghi nhận đơn hàng & Xuất hóa đơn):**
      - Sinh mã đơn hàng tự động tăng dần: `GenerateOrderID()` (ví dụ: `ORD1001`).
      - Lấy thời gian thực tế: `GetCurrentDateTime()`.
@@ -301,7 +301,7 @@ Tầng 3 chứa toàn bộ các quy tắc nghiệp vụ thực tế của siêu 
 - **Thuật toán:** Lấy danh sách đơn hàng từ `orderStorage->GetAllOrders()`, chạy vòng lặp `for` cộng dồn trường `TotalAmount` của từng đơn hàng.
 
 #### 🔹 `vector<OrderRecord> OrderManager::FilterByDate(fromDate, toDate)` / `FilterByCustomer(uid)`
-- **Mục đích:** Lọc danh sách lịch sử đơn hàng theo khoảng ngày giao dịch hoặc theo mã định danh của khách hàng để phục vụ tra cứu trên giao diện quản trị.
+- **Mục đích:** Lọc danh sách lịch sử đơn hàng theo khoảng ngày giao dịch (sử dụng hàm phụ trợ nội bộ `OrderManager::IsDateInRange`) hoặc theo mã định danh của khách hàng (`UID`) để phục vụ tra cứu trên giao diện quản trị.
 
 ---
 
@@ -324,8 +324,8 @@ Tập tin `src/UI.cpp` sử dụng thư viện đồ họa Dear ImGui kết hợ
 | Chủ Đề Thầy Cô Hay Hỏi | Vị Trí Code Minh Chứng | Câu Trả Lời Ngắn Gọn Ăn Điểm Tuyệt Đối |
 | :--- | :--- | :--- |
 | **Tính Đa Hình (Polymorphism)** | `Libraries/Base.h` & `Libraries/Item.h` | Lớp `Entity` có hàm thuần ảo `virtual string GetInfo() const = 0;`. Các lớp con `Account`, `ShopItem`, `FoodItem`, `ElectronicItem` ghi đè hàm này để tự xuất thông tin đặc thù. Khi duyệt mảng con trỏ cha `Entity*`, chương trình tự động gọi đúng hàm của lớp con lúc chạy. |
-| **Cơ Chế Bóc Tách CSV** | `Libraries/DataManager.cpp` (`ParseCSVLine`) | Tách cột thủ công bằng vòng lặp ký tự kết hợp cờ `inQuotes` theo chuẩn RFC 4180, xử lý an toàn dữ liệu có chứa dấu phẩy lồng trong dấu ngoặc kép. |
+| **Cơ Chế Bóc Tách CSV** | `Libraries/DataManager.cpp` (`ParseCSVLine`) | Tách cột thủ công bằng vòng lặp ký tự kết hợp cờ `insideQuotes` theo chuẩn RFC 4180, xử lý an toàn dữ liệu có chứa dấu phẩy lồng trong dấu ngoặc kép. |
 | **Cơ Chế dynamic_cast** | `Libraries/ProductStorage.cpp` (`SaveToFile`) | Sử dụng `dynamic_cast` để kiểm tra kiểu thực tế của đối tượng con trỏ cha `ShopItem*` lúc chạy trên RAM, từ đó xuất đúng Hạn sử dụng (FoodItem) hoặc Thời hạn bảo hành / Công suất (ElectronicItem) khi ghi xuống file `Products.csv`. |
 | **Cơ Chế Hoàn Tác (Undo)** | `Libraries/Cart.cpp` (`Undo`) | Áp dụng nguyên lý LIFO (vào sau ra trước) trên Danh sách liên kết đôi. Khi Undo, lấy node ở `tail`, hoàn trả lại số lượng tồn kho vào Bảng băm, rồi ngắt kết nối và giải phóng bộ nhớ của node đó với chi phí $O(1)$. |
-| **Kiến Trúc 4 Tầng** | Cấu trúc thư mục dự án | Hệ thống phân tách độc lập: Tầng 1 (Tệp tin CSV) $\rightarrow$ Tầng 2 (RAM Storage & HashTable) $\rightarrow$ Tầng 3 (Dịch vụ nghiệp vụ & thuật toán) $\rightarrow$ Tầng 4 (Giao diện hiển thị), giúp mã nguồn dễ bảo trì, cô lập lỗi và không bị phụ thuộc vòng. |
+| **Kiến Trúc Phân Tầng** | Cấu trúc thư mục dự án | Hệ thống phân tách độc lập trên nền Tầng thực thể & CTDL (`Base.h`, `Item.h`, `HashTable.h`, `DLinkedList.h`): Tầng CSV (`DataManager`) $\rightarrow$ Tầng Repository RAM (`*Storage`) $\rightarrow$ Tầng Nghiệp vụ (`*Service`/`*Manager`/`Cart`) $\rightarrow$ Tầng Giao diện (`UI.cpp`), giúp mã nguồn dễ bảo trì, cô lập lỗi và không bị phụ thuộc vòng. |
 

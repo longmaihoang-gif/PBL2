@@ -34,7 +34,7 @@
      - [3.2.3. Các thuật toán bổ trợ và đánh giá độ phức tạp](#323-các-thuật-toán-bổ-trợ-và-đánh-giá-độ-phức-tạp)
      - [3.2.4. Sơ đồ khối các thuật toán trọng tâm (Flowcharts)](#324-sơ-đồ-khối-các-thuật-toán-trọng-tâm-flowcharts)
 5. [4. PHÂN TÍCH HƯỚNG ĐỐI TƯỢNG VÀ TRIỂN KHAI HỆ THỐNG](#4-phân-tích-hướng-đối-tượng-và-triển-khai-hệ-thống)
-   - [4.1. Cấu trúc hệ thống hướng đối tượng (Kiến trúc 4 tầng)](#41-cấu-trúc-hệ-thống-hướng-đối-tượng-kiến-trúc-4-tầng)
+   - [4.1. Cấu trúc hệ thống hướng đối tượng (Kiến trúc 5 tầng)](#41-cấu-trúc-hệ-thống-hướng-đối-tượng-kiến-trúc-5-tầng)
      - [4.1.1. Thể hiện 4 đặc trưng OOP](#411-thể-hiện-4-đặc-trưng-oop)
      - [4.1.2. Chi tiết các lớp và mối quan hệ (Class & Relations)](#412-chi-tiết-các-lớp-và-mối-quan-hệ-class--relations)
    - [4.2. Kết quả thực nghiệm](#42-kết-quả-thực-nghiệm)
@@ -79,7 +79,7 @@ Quản lý chuỗi bán lẻ vừa và nhỏ tại Việt Nam hiện nay vẫn c
    - Tự lập trình cấu trúc **Danh sách liên kết đôi (Doubly Linked List)** làm nền tảng mô phỏng Ngăn xếp (Stack LIFO) phục vụ giỏ hàng và cơ chế Hoàn tác (Undo).
    - Tự cài đặt thuật toán phân tích chuỗi CSV theo chuẩn quốc tế **RFC 4180** có khả năng xử lý dấu phẩy nằm trong cặp ngoặc kép.
 2. **Về mặt Kỹ thuật phần mềm & Lập trình Hướng đối tượng:**
-   - Xây dựng hệ thống theo **Kiến trúc phân tầng (4-Layered Architecture)**: Phân tách rõ ràng giữa Tầng thực thể (Entity/Domain), Tầng truy xuất dữ liệu (Data Access), Tầng lưu trữ bộ nhớ (Repository/Storage) và Tầng nghiệp vụ (Service/Manager).
+   - Xây dựng hệ thống theo **Kiến trúc phân tầng (5-Layered Architecture)**: Phân tách rõ ràng giữa Tầng thực thể & CTDL cơ sở (Foundation), Tầng truy xuất tệp CSV (Data Access), Tầng lưu trữ bộ nhớ (Storage / Repository), Tầng dịch vụ nghiệp vụ (Service / Manager) và Tầng giao diện (Presentation).
    - Ứng dụng trọn vẹn 4 tính chất OOP: Trừu tượng hóa (`Entity`), Kế thừa (`ShopItem` $\rightarrow$ `FoodItem`, `ElectronicItem`), Đóng gói (Encapsulation) và Đa hình động (`dynamic_cast` tại Runtime).
    - Áp dụng mẫu thiết kế **Write-Through Pattern**: Dữ liệu thay đổi trên RAM sẽ được đồng bộ tức thời xuống tệp đĩa cứng CSV.
 3. **Về mặt Ứng dụng & Trải nghiệm người dùng:**
@@ -120,7 +120,7 @@ Hệ thống được thiết kế thành 3 phân hệ chức năng tương hỗ
 - **Đăng nhập (`Login`):** Kiểm tra tên đăng nhập tồn tại trong kho `AccountStorage`. Đối chiếu chuỗi mật khẩu qua hàm `VerifyPassword()`. Thiết lập con trỏ phiên làm việc `currentAccount` và xác định quyền hạn `Role` (Admin = 0, User = 1).
 - **Đăng xuất (`Logout`):** Hủy con trỏ phiên làm việc `currentAccount = nullptr`, xóa trạng thái giỏ hàng và đưa ứng dụng về màn hình đăng nhập.
 - **Đổi mật khẩu (`ChangePassword`):** Khách hàng/Admin nhập mật khẩu cũ và mật khẩu mới. Hệ thống xác thực mật khẩu cũ hợp lệ rồi cập nhật mật khẩu mới đồng thời trên RAM và ghi xuyên xuống tệp `Data/Accounts.csv`.
-- **Quản lý ví điện tử nội bộ (`Wallet`):** Mỗi tài khoản sở hữu một đối tượng ví tiền. Hỗ trợ thao tác nạp tiền (`addBalance`) phục vụ nạp quỹ tại quầy và trừ tiền thanh toán (`costBalance`).
+- **Quản lý ví điện tử nội bộ (`Wallet`):** Mỗi tài khoản sở hữu một đối tượng ví tiền (`UserWallet`). Hỗ trợ thao tác nạp tiền (`Wallet::AddMoney` qua `getWallet().AddMoney()`) phục vụ nạp quỹ tại quầy và trừ tiền thanh toán (`Account::costBalance` ủy quyền xuống `Wallet::CostMoney`).
 
 ### 2.2. Phân hệ Quản lý Hàng hóa & Kho hàng (Inventory & Products)
 - **Quản lý đa hình mặt hàng (Polymorphic Inventory):**
@@ -283,12 +283,12 @@ Phần này trình bày sơ đồ khối (Flowchart) minh họa luồng xử lý
 
 ## 4. PHÂN TÍCH HƯỚNG ĐỐI TƯỢNG VÀ TRIỂN KHAI HỆ THỐNG
 
-### 4.1. Cấu trúc hệ thống hướng đối tượng (Kiến trúc 4 tầng)
-Hệ thống được tổ chức mạch lạc theo 4 tầng kiến trúc phân định trách nhiệm rõ ràng:
+### 4.1. Cấu trúc hệ thống hướng đối tượng (Kiến trúc 5 tầng)
+Hệ thống được tổ chức mạch lạc theo 5 tầng kiến trúc phân định trách nhiệm rõ ràng:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ TẦNG 5: GIAO DIỆN NGƯỜI DÙNG (Presentation - UI.cpp + main.cpp)       │
+│ TẦNG 5: GIAO DIỆN NGƯỜI DÙNG (Presentation - src/UI.cpp)               │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │
 ┌───────────────────────────────────▼────────────────────────────────────┐
@@ -332,8 +332,8 @@ Hệ thống được tổ chức mạch lạc theo 4 tầng kiến trúc phân 
    - Áp dụng nguyên tắc phòng vệ bộ nhớ: Khai báo `private` cho Copy Constructor và Assignment Operator ở các lớp quản lý con trỏ (`HashTable`, `ProductStorage`, `Cart`) để ngăn chặn việc sao chép vùng nhớ ngầm gây lỗi **double-free crash**.
 
 4. **Tính đa hình (Polymorphism) & `dynamic_cast`:**
-   - Đa hình lưu trữ: Kho hàng sử dụng thống nhất mảng con trỏ lớp cơ sở `vector<ShopItem*>`. Khi đọc từ CSV, hệ thống tùy theo phân loại mà cấp phát động `new FoodItem(...)` hoặc `new ElectronicItem(...)`.
-   - Đa hình lúc kiểm tra thực thi: Trong hàm `DataManager::SaveProducts()` và `ProductService::GetExpiringFoodProducts()`, hệ thống sử dụng toán tử:
+   - Đa hình lưu trữ: Kho hàng sử dụng thống nhất bảng băm con trỏ lớp cơ sở `HashTable<ShopItem*>` (và trích xuất thành `vector<ShopItem*>` khi hiển thị). Khi đọc từ CSV, hệ thống tùy theo phân loại mà cấp phát động `new FoodItem(...)` hoặc `new ElectronicItem(...)`.
+   - Đa hình lúc kiểm tra thực thi: Trong hàm `ProductStorage::SaveToFile()`, `ProductStorage::UpdateProduct()` và `ProductService::GetExpiringFoodProducts()`, hệ thống sử dụng toán tử:
      ```cpp
      FoodItem* food = dynamic_cast<FoodItem*>(item);
      ```

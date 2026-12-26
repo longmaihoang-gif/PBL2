@@ -1,5 +1,14 @@
 UID,Username,Password,FullName,Role,Balance
+1011,Pham Minh Tien,123456,khanh99890,0,1800000
+1008,Pham Minh Long,123,longhoang,0,3400000
+1006,Pham Minh Khanh,123,khanh123,1,1850000
+1012,lnu1123,1234567,Luu Nguyen Uyen Nhu,1,9223372036854775807
+1010,Pham Minh Quang,123456,khanh12300,1,250000
 1001,admin,admin123,Quan Tri Vien,0,5000000
+1007,Pham Minh Khanh1,123,khanh122,0,1000000
+1009,Quang123,123456,Do Minh Quang,1,380000
 1003,khachhang1,qwerty,Nguyen Van A,1,785000
 1002,khachhang2,123456,Tran Van B,1,1000000
+1005,khanh123,123456,Pham Quoc Khanh,1,180000
 1004,Le Van Bay,7777777,Le Van Bay,1,200000
+1013,lnu112,1234567,Luu Nguyen Uyen Nhi,0,9223372036854775807

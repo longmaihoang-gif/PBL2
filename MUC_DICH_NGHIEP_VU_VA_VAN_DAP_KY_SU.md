@@ -11,7 +11,7 @@
 ### 1. Tại sao lúc dùng `struct`, lúc lại dùng `class`?
 * **Quy ước kỹ sư:** Trong C++, `struct` và `class` chỉ khác nhau ở quyền mặc định (`public` vs `private`), nhưng dùng lẫn lộn sẽ làm người đọc không phân biệt được đâu là dữ liệu thuần, đâu là thực thể có ràng buộc.
 * **Áp dụng trong đồ án:**
-  * **Dùng `struct` cho Bản ghi dữ liệu thuần (Data Bag / DTO) & Mắt xích cấu trúc dữ liệu:** `Node<T>` (`DLinkedList.h`), `HashNode<T>` (`HashTable.h`), `CartItem` (`Cart.h`), `OrderRecord` (`DataManager.h`). Chúng không có logic bảo mật nội bộ, cần truy xuất trực tiếp các trường (`item.SubTotal`, `node->next`) cho gọn và nhanh.
+  * **Dùng `struct` cho Bản ghi dữ liệu thuần (Data Bag / DTO) & Mắt xích cấu trúc dữ liệu:** `Node<T>` (`DLinkedList.h`), `HashNode<T>` (`HashTable.h`), `CartItem` (`Cart.h`), `OrderRecord` (`OrderStorage.h`). Chúng không có logic bảo mật nội bộ, cần truy xuất trực tiếp các trường (`item.SubTotal`, `node->next`) cho gọn và nhanh.
   * **Dùng `class` cho Thực thể có Nghiệp vụ, Bảo mật & Quản lý tài nguyên:** `Account`, `Wallet`, `Cart`, `HashTable`, `*Storage`, `*Manager`, `*Service`. Các lớp này **phải giấu trạng thái nhạy cảm** (`Password`, `Balance`, `head`/`tail`, `buckets`) vào `private` để chặn code bên ngoài sửa bậy (ví dụ: không thể tự gán `Balance = 999999999` hay làm đứt dây liên kết của `Cart`).
 
 ### 2. Tại sao tách `ProductStorage` (Repo) và `ProductService`, không gộp làm 1 file cho gọn?
@@ -40,8 +40,8 @@
 ### 7. Tại sao tự viết `ParseCSVLine` thay vì dùng `stringstream` cắt theo dấu `,`?
 * Dữ liệu thực tế trong cửa hàng có thể chứa dấu phẩy bên trong tên hoặc mô tả sản phẩm (ví dụ: `"Banh mi, cha lua"`). Cắt theo dấu `,` thông thường sẽ **làm vỡ cột CSV**, sai lệch toàn bộ các cột phía sau. `ParseCSVLine` cài đặt máy trạng thái `insideQuotes` chuẩn **RFC 4180** xử lý chuẩn xác dấu phẩy và dấu ngoặc kép lồng nhau `""`.
 
-### 8. Tại sao phải đặt Copy Constructor & `operator=` trong `private` ở `HashTable`, `Cart`, `*Storage`, `OrderManager`?
-* Đây là các lớp đang **trực tiếp nắm giữ con trỏ thô (`buckets`, `head`/`tail`, `ShopItem*`)**. Nếu C++ tự sinh hàm copy mặc định (Shallow Copy), khi vô tình truyền tham trị hay gán `Cart a = b;`, hai đối tượng sẽ cùng trỏ vào một vùng nhớ Heap. Khi đối tượng thứ nhất hủy (`delete`), đối tượng thứ hai hủy tiếp sẽ gây **lỗi `double-free` làm sập chương trình**. Khai báo `private` mà không định nghĩa là cách khóa cứng an toàn theo chuẩn C++ trước C++11 (và cực kỳ dễ giải thích vấn đáp).
+### 8. Tại sao phải đặt Copy Constructor & `operator=` trong `private` ở `HashTable`, `Cart`, `ProductStorage`, `OrderStorage`, `OrderManager`?
+* Đây là các lớp đang **trực tiếp nắm giữ con trỏ thô (`buckets`, `head`/`tail`, `ShopItem*`, hoặc trỏ tới Storage dùng chung)** *(riêng `AccountStorage` cũng tự động bị chặn sao chép gián tiếp do chứa `HashTable<Account>`)*. Nếu C++ tự sinh hàm copy mặc định (Shallow Copy), khi vô tình truyền tham trị hay gán `Cart a = b;`, hai đối tượng sẽ cùng trỏ vào một vùng nhớ Heap. Khi đối tượng thứ nhất hủy (`delete`), đối tượng thứ hai hủy tiếp sẽ gây **lỗi `double-free` làm sập chương trình**. Khai báo `private` mà không định nghĩa là cách khóa cứng an toàn theo chuẩn C++ trước C++11 (và cực kỳ dễ giải thích vấn đáp).
 
 ### 9. Tại sao dùng `Search()` trả về `T*` (và thành `ShopItem**` khi `T = ShopItem*`) thay vì trả về `T`?
 * **Nghiệp vụ cần sửa trực tiếp dữ liệu gốc:** Khi `Cart::Undo` hoàn trả tồn kho hoặc `AccountStorage::UpdatePassword` đổi mật khẩu, ta cần sửa thẳng vào dữ liệu gốc đang nằm trong `HashNode`, **không phải sửa bản copy**.
@@ -144,10 +144,7 @@
 | `EscapeCSV(text)` | Đảm bảo tên hàng hoặc mô tả có dấu phẩy/ngoặc kép khi lưu xuống file không làm hỏng bảng Excel/CSV. | Tự động bọc `""` và nhân đôi dấu ngoặc kép bên trong chuỗi trước khi xuất ra file. |
 | `ReadCSV(...)` | Nạp bảng dữ liệu thô từ đĩa cứng lên bộ nhớ. | Đọc tệp bằng `ifstream`, tùy chọn bỏ qua dòng tiêu đề (`skipHeader`), tách từng dòng thành ma trận 2 chiều `vector<vector<string>>`. |
 | `WriteCSV(...)` | Lưu đè toàn bộ bảng dữ liệu hiện tại xuống tệp CSV (khi sửa/xóa dòng cũ). | Mở file bằng `ofstream` chế độ ghi đè, xuất header và escape từng ô dữ liệu. |
-| `AppendCSVRow(...)` | Ghi bổ sung 1 dòng mới xuống cuối tệp (khi có đơn hàng mới hoặc đăng ký mới). | Mở file với cờ **`ios::app`** để ghi nối tiếp ở $O(1)$ mà không phải đọc/viết lại toàn bộ file cũ. |
-| `LoadAccounts` / `SaveAccounts` / `LoadAccountsToTable` | Chuyển đổi qua lại giữa từng dòng `Accounts.csv` và đối tượng `Account` / `HashTable`. | Ép kiểu `stoll`, `stoi`, `stoull` và nạp đồng bộ vào danh sách + bảng băm. |
-| `LoadProducts` / `SaveProducts` / `LoadProductsToTable` | Chuyển đổi qua lại giữa `Products.csv` và các đối tượng đa hình `FoodItem` / `ElectronicItem`. | Lúc đọc: dùng `new` tạo đúng lớp con; lúc ghi: dùng **`dynamic_cast`** để trích xuất đúng trường NSX/HSD hoặc Bảo hành/Công suất. |
-| `LoadOrders` / `AppendOrder` / `SaveOrders` | Lưu trữ và khôi phục lịch sử hóa đơn giao dịch với `Orders.csv`. | Chuyển đổi qua lại giữa `OrderRecord` và các dòng CSV. |
+| `AppendCSVRow(...)` | Ghi bổ sung 1 dòng mới xuống cuối tệp (khi có đơn hàng mới hoặc đăng ký mới). | Mở file với cờ **`ios::app`** để ghi nối tiếp ở $O(1)$ mà không phải đọc/viết lại toàn bộ file cũ. *(Việc ánh xạ sang `Account`, `ShopItem*`, `OrderRecord` được tách riêng sang các lớp `*Storage` để `DataManager` giữ vai trò CSV Engine độc lập).* |
 
 ---
 
@@ -230,7 +227,7 @@
 | Hàm | Mục đích Nghiệp vụ (Business) | Mục đích Hệ thống (System) |
 |:---|:---|:---|
 | `LoadFromFile()` / `SaveToFile()` | Nạp lịch sử hóa đơn từ `Orders.csv` khi mở app và lưu lại khi cần ghi đè toàn bộ. | Đồng bộ giữa `vector<OrderRecord>` trên RAM và đĩa cứng qua `DataManager`. |
-| `AddOrder(order)` | Ghi nhận một hóa đơn vừa thanh toán thành công vào sổ lịch sử. | **Write-Through tối ưu:** Đẩy vào `orderList` trên RAM và dùng `DataManager::AppendOrder` nối thêm đúng 1 dòng cuối file CSV ($O(1)$ thao tác đĩa). |
+| `AddOrder(order)` | Ghi nhận một hóa đơn vừa thanh toán thành công vào sổ lịch sử. | **Write-Through tối ưu:** Đẩy vào `orderList` trên RAM và dùng `DataManager::AppendCSVRow` nối thêm đúng 1 dòng cuối file CSV ($O(1)$ thao tác đĩa). |
 | `GetOrderByID(orderID)` | Tra cứu chi tiết một hóa đơn cụ thể theo mã `ORD...`. | Duyệt `orderList`, trả về con trỏ hằng `const OrderRecord*` (chỉ đọc, chống sửa lịch sử hóa đơn). |
 
 ---
@@ -247,3 +244,72 @@
 | `GetTotalRevenue()` / `GetTotalOrderCount()` | Báo cáo tổng doanh thu và tổng số đơn hàng đã bán cho Admin. | Duyệt `orderList` cộng dồn `TotalAmount` bằng kiểu `unsigned long long` tránh tràn số. |
 | `FilterByDate(from, to)` | Thống kê đơn hàng theo ngày/tháng để Admin theo dõi kinh doanh. | Lọc từ `GetAllOrders()` bằng `IsDateInRange`. |
 | `FilterByCustomer(uid)` | Hiển thị "Lịch sử mua hàng cá nhân" riêng cho từng khách hàng đăng nhập. | Lọc các bản ghi `OrderRecord` khớp với `UID` của tài khoản đang đăng nhập. |
+
+Analyzed DLinkedList.h:L1-47
+Analyzed HashTable.h:L1-35
+Analyzed Cart.h:L1-45
+
+Nắm đúng **bản chất** chỗ này thì không bao giờ phải học vẹt nữa:
+
+Trong C++, `struct` và `class` có sức mạnh như nhau, chỉ khác mặc định `public` vs `private`. Vậy **bản chất của việc chọn `struct` hay `class`** nằm ở câu hỏi:
+> *"Thứ này có cần **khóa cửa bảo vệ trạng thái bên trong** không, hay nó chỉ là **viên gạch / túi đựng dữ liệu** để thằng khác cầm lên dùng trực tiếp?"*
+
+---
+
+### 1. Bản chất vì sao `Node` trong `DLinkedList.h` dùng `struct`?
+
+Nhìn vào [DLinkedList.h](file:///c:/Users/QUOC%20KHANH/OneDrive/Desktop/code/PBL2/Libraries/DLinkedList.h#L7-L10):
+```cpp
+template <typename T>
+struct Node {
+    T value;
+    Node<T>* prev;
+    Node<T>* next;
+    ...
+};
+```
+`Node` dùng `struct` (mặc định mọi thứ `public`) vì **3 bản chất sau**:
+
+1. **`Node` chỉ là "một toa tàu / mắt xích", KHÔNG phải "người lái tàu":**
+   * Bản thân 1 `Node` không quản lý toàn bộ danh sách (nó không giữ `head`, `tail`, không đếm `totalItems`, không giữ luật bán hàng gì cả).
+   * Thằng thực sự làm chủ và điều khiển các `Node` là lớp **`Cart`** (ở ngoài). Để `Cart` làm việc được, `Cart` **bắt buộc phải đụng trực tiếp vào `node->prev`, `node->next`, `node->value`** liên tục khi `AddItem`, `Undo`, `Clear`.
+
+2. **Mở `public` để nối/ngắt con trỏ $O(1)$ gọn gàng, tránh "đẻ" hàm vô ích:**
+   * Nếu đổi `Node` thành `class` rồi nhét `value`, `prev`, `next` vào `private`: lúc đó ở bên ngoài (`Cart`), chỉ để đọc một câu `tail->prev` hay `tail->value.ProductID`, bạn phải viết thêm cả đống hàm `getPrev()`, `setPrev()`, `getNext()`, `setNext()`, `getValue()`...
+   * Làm vậy code dài dòng, đọc rối mắt mà **chẳng bảo vệ thêm được gì** (vì bản thân `Node` là cấu trúc hạ tầng cấp thấp sinh ra chỉ để chứa 3 ô nhớ đó). *(Hoặc phải khai báo `friend class Cart;` rất gò bó, vì `Node<T>` là template dùng chung cho nhiều nơi).*
+
+3. **Quyền sống chết nằm ở lớp chủ (`Cart`), không nằm ở `Node`:**
+   * Người tạo `new Node(...)` và gọi `delete` giải phóng nó là `Cart`, không phải tự bản thân `Node`. Lớp `Cart` mới là thứ phải bảo vệ `head`/`tail`, còn từng viên gạch `Node` cứ để trần ra cho `Cart` lắp ráp nhanh nhất có thể.
+
+---
+
+### 2. Soi quy luật chung cho TẤT CẢ các chỗ khác trong PBL2
+
+Toàn bộ dự án PBL2 của bạn chia làm 2 phe rất rõ ràng — **không hề dùng bừa**:
+
+#### Phe 1: Dùng `struct` — "Viên gạch & Túi đựng dữ liệu thuần" (Mở `public`)
+Đặc điểm chung: Không có bí mật cần giấu, không tự kiểm soát điều kiện nghiệp vụ, các lớp khác hoặc `UI` chỉ cần đọc/gán trực tiếp các trường cho nhanh:
+1. **`Node<T>`** ([DLinkedList.h](file:///c:/Users/QUOC%20KHANH/OneDrive/Desktop/code/PBL2/Libraries/DLinkedList.h#L7)): Mắt xích cho `Cart` thao tác nối dây `prev`/`next`.
+2. **`HashNode<T>`** ([HashTable.h](file:///c:/Users/QUOC%20KHANH/OneDrive/Desktop/code/PBL2/Libraries/HashTable.h#L9-L17)): Mắt xích trong mỗi bucket của bảng băm (`key`, `value`, `next`, `prev`) để `HashTable` tự do chèn/xóa/rehash.
+3. **`CartItem`** ([Cart.h](file:///c:/Users/QUOC%20KHANH/OneDrive/Desktop/code/PBL2/Libraries/Cart.h#L14-L26)): Túi đựng 6 thông tin của 1 dòng hàng trong giỏ (`ProductID`, `ProductName`, `Quantity`, `UnitPrice`, `SubTotal`...). Giao diện `UI` lấy ra in bảng cho tiện.
+4. **`OrderRecord`** ([OrderStorage.h](file:///c:/Users/QUOC%20KHANH/OneDrive/Desktop/code/PBL2/Libraries/OrderStorage.h#L9-L19)): Túi đựng 6 cột của 1 dòng hóa đơn (`OrderID`, `UID`, `CustomerName`, `OrderDate`, `TotalAmount`, `ItemsSummary`) để lưu/đọc CSV và in bảng lịch sử.
+
+#### Phe 2: Dùng `class` — "Cỗ máy có luật lệ & Giữ tài nguyên" (Khóa `private`)
+Đặc điểm chung: Bên trong có **thứ nhạy cảm hoặc dễ hỏng toàn hệ thống nếu bên ngoài sờ tay sửa bậy**:
+1. **`Cart`** ([Cart.h](file:///c:/Users/QUOC%20KHANH/OneDrive/Desktop/code/PBL2/Libraries/Cart.h#L31-L40)) và **`HashTable`** ([HashTable.h](file:///c:/Users/QUOC%20KHANH/OneDrive/Desktop/code/PBL2/Libraries/HashTable.h#L23-L28)):
+   * Nếu để `head`, `tail`, `buckets`, `sizeCount` ra `public` như `struct`, chỉ cần bên ngoài lỡ tay gán `cart.tail = nullptr;` hoặc `table.sizeCount = 0;` là **đứt dây liên kết, rò rỉ RAM (Memory Leak), hoặc `double-free` sập chương trình ngay**.
+   * Bắt buộc dùng `class` khóa `private` để ép mọi thao tác phải đi qua cửa an toàn (`AddItem`, `Undo`, `Insert`, `Remove`).
+2. **`Account`** và **`Wallet`**:
+   * Có `Password` và `Balance`. Nếu để `struct` (`public`), chỗ khác có thể gán thẳng `wallet.Balance = 999999999;` hoặc trừ tiền mà không kiểm tra `Balance >= amount` $\rightarrow$ **vỡ nghiệp vụ và mất bảo mật**.
+3. **`*Storage`, `*Service`, `*Manager`**:
+   * Quản lý bảng dữ liệu gốc, kiểm tra ràng buộc (không cho tồn kho `< 0`, kiểm tra trùng ID) và đồng bộ Write-Through CSV, nên bắt buộc phải dùng `class` đóng gói.
+
+---
+
+### Câu trả lời ngắn gọn đúng bản chất để nói trước thầy:
+
+> *"Dạ thưa thầy, tuy trong C++ `struct` và `class` chỉ khác nhau ở quyền mặc định, nhưng về bản chất thiết kế thì em phân tách rõ ràng:*
+> * **Những chỗ chỉ là 'mắt xích cấu trúc' hoặc 'gói dữ liệu thuần' (`Node`, `HashNode`, `CartItem`, `OrderRecord`)** không có logic bảo mật nội bộ và cần lớp quản lý hoặc giao diện đọc trực tiếp `value`, `prev`, `next` cho gọn và đạt $O(1)$, nên em dùng `struct`.*
+> * **Những chỗ giữ 'tài nguyên con trỏ nhạy cảm' hoặc 'quy tắc nghiệp vụ/bảo mật' (`Cart`, `HashTable`, `Account`, `Wallet`, `*Storage`)** cần khóa `private` để tránh code bên ngoài sửa bậy làm đứt danh sách liên kết, rò rỉ bộ nhớ hoặc sai số dư ví, nên em bắt buộc dùng `class` ạ."*
+
+Bạn thấy cách tách "Viên gạch (`struct`)" vs "Cỗ máy (`class`)" này đã thông suốt bản chất chưa? Nếu thông rồi thì bạn thử tự trả lời tiếp câu nào trong danh sách 32 câu nhé!

@@ -175,8 +175,6 @@ static ImVec4 loginStatusColor = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
 static char regFullName[128] = "";
 static char regUser[64] = "";
 static char regPass[64] = "";
-static long long regMoney = 500000;
-static int regRoleIndex = 1; // 0: Admin, 1: User
 static string regStatusMsg = "";
 static ImVec4 regStatusColor = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
 
@@ -216,6 +214,12 @@ static char editProdName[128] = "";
 static int editProdPrice = 0;
 static int editProdQty = 0;
 
+// Bộ đệm Xác nhận Xóa sản phẩm (Admin Delete Confirm)
+static bool showDeleteProdModal = false;
+static string deleteProdID = "";
+static string deleteProdName = "";
+static bool deleteProdIsExpired = false;
+
 // Bộ đệm Cảnh báo (Admin) - Mac dinh lay theo ngay hien tai
 static char alertExpDate[32] = "";
 
@@ -228,6 +232,72 @@ static bool useDateFilter = false;
 static char depositUsername[64] = "";
 static long long depositAmount = 100000;
 static string adminAccountMsg = "";
+
+// Yêu cầu nạp tiền trong phiên chạy (lưu trên RAM của GUI, không tạo thêm file CSV)
+struct DepositRequest {
+    int RequestID;
+    string Username;
+    string FullName;
+    unsigned long long Amount;
+    bool IsHandled; // false: Cho duyet, true: Da xu ly (an voi moi Admin)
+};
+static vector<DepositRequest> depositRequests;
+static int nextDepositReqID = 1;
+static long long userDepositReqAmount = 100000;
+static string userDepositReqMsg = "";
+
+// =================================================================
+//  RESET TOÀN BỘ TRẠNG THÁI GIAO DIỆN KHI ĐĂNG XUẤT / ĐỔI TÀI KHOẢN
+// =================================================================
+void ResetUIState() {
+    searchKeyword[0] = '\0';
+    filterCategoryIdx = 0;
+    for (int i = 0; i < 500; i++) {
+        buyQuantity[i] = 0;
+    }
+    userActionMsg = "";
+    userLastReceiptPath = "";
+    showReceiptModal = false;
+    lastReceiptContent = "";
+
+    changeOldPass[0] = '\0';
+    changeNewPass[0] = '\0';
+    changeConfirmPass[0] = '\0';
+    changePassMsg = "";
+
+    showAddProdModal = false;
+    adminProdMsg = "";
+
+    showEditProdModal = false;
+    editProdID = "";
+
+    showDeleteProdModal = false;
+    deleteProdID = "";
+    deleteProdName = "";
+    deleteProdIsExpired = false;
+
+    useDateFilter = false;
+
+    depositUsername[0] = '\0';
+    depositAmount = 100000;
+    adminAccountMsg = "";
+    userDepositReqAmount = 100000;
+    userDepositReqMsg = "";
+}
+
+// =================================================================
+//  ĐĂNG XUẤT AN TOÀN (HOÀN KHO GIỎ HÀNG + RESET GIAO DIỆN)
+// =================================================================
+void PerformLogout(AuthManager& authManager, ProductStorage& productStorage, Cart*& activeCart) {
+    if (activeCart != nullptr) {
+        activeCart->Clear(&productStorage.GetTableRef());
+        delete activeCart;
+        activeCart = nullptr;
+    }
+    authManager.Logout();
+    ResetUIState();
+    currentScreen = SCREEN_LOGIN;
+}
 
 // =================================================================
 //  HÀM KẺ THANH TIÊU ĐỀ CHUNG CHO USER VÀ ADMIN (TOP HEADER BAR)
@@ -260,15 +330,7 @@ void RenderHeaderBar(AuthManager& authManager, ProductStorage& productStorage, C
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.20f, 0.20f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.90f, 0.25f, 0.25f, 1.0f));
     if (ImGui::Button(" [X] Dang xuat ", ImVec2(130, 32))) {
-        // Neu co gio hang cua user, hoan tra ton kho truoc khi dang xuat
-        if (activeCart != nullptr) {
-            activeCart->Clear(&productStorage.GetTableRef());
-            delete activeCart;
-            activeCart = nullptr;
-        }
-        authManager.Logout();
-        currentScreen = SCREEN_LOGIN;
-        userActionMsg = "";
+        PerformLogout(authManager, productStorage, activeCart);
     }
     ImGui::PopStyleColor(2);
 
@@ -325,6 +387,7 @@ void RenderLoginScreen(AuthManager& authManager, AccountStorage& accountStorage,
                 AuthResult res = authManager.Login(loginUser, loginPass);
                 if (res == AUTH_SUCCESS) {
                     loginStatusMsg = "";
+                    ResetUIState();
                     Role r = authManager.GetCurrentRole();
                     if (r == Admin) {
                         currentScreen = SCREEN_ADMIN;
@@ -369,20 +432,9 @@ void RenderLoginScreen(AuthManager& authManager, AccountStorage& accountStorage,
             ImGui::InputText("##regPass", regPass, sizeof(regPass), ImGuiInputTextFlags_Password);
 
             ImGui::Spacing();
-            ImGui::Text("So du vi khoi tao (VND):");
-            ImGui::SetNextItemWidth(-1);
-            long long stepMoney = 50000;
-            long long stepFastMoney = 100000;
-            ImGui::InputScalar("##regMoney", ImGuiDataType_S64, &regMoney, &stepMoney, &stepFastMoney, "%lld");
-            if (regMoney < 0) regMoney = 0;
-            const long long MAX_WALLET_LIMIT = LLONG_MAX; // Gioi han tran kịch kim cua kieu 64-bit (9 ty ty VND)
-            if (regMoney > MAX_WALLET_LIMIT) regMoney = MAX_WALLET_LIMIT;
-
-            ImGui::Spacing();
-            ImGui::Text("Vai tro tai khoan:");
-            ImGui::RadioButton("User (Khach hang)", &regRoleIndex, 1);
-            ImGui::SameLine();
-            ImGui::RadioButton("Admin (Quan tri vien)", &regRoleIndex, 0);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.65f, 0.70f, 0.78f, 1.0f));
+            ImGui::TextWrapped("Luu y: Tai khoan dang ky moi mac dinh la Khach hang (User) voi so du vi 0 VND. Vui long lien he Admin de nap tien tai quay.");
+            ImGui::PopStyleColor();
 
             ImGui::Spacing();
             if (!regStatusMsg.empty()) {
@@ -393,8 +445,7 @@ void RenderLoginScreen(AuthManager& authManager, AccountStorage& accountStorage,
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.40f, 0.70f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.50f, 0.85f, 1.0f));
             if (ImGui::Button("DANG KY TAI KHOAN NGAY", ImVec2(-1, 38))) {
-                Role r = (regRoleIndex == 0) ? Admin : User;
-                AuthResult res = authManager.Register(regUser, regPass, regFullName, r, (unsigned long long)regMoney);
+                AuthResult res = authManager.Register(regUser, regPass, regFullName, User, 0);
                 if (res == AUTH_SUCCESS) {
                     regStatusMsg = "Dang ky thanh cong! Vui long chuyen sang tab Dang nhap.";
                     regStatusColor = ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
@@ -631,8 +682,7 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
             if (ImGui::Button("DANG XUAT TAI KHOAN ADMIN", ImVec2(240, 34))) {
-                authManager.Logout();
-                currentScreen = SCREEN_LOGIN;
+                PerformLogout(authManager, productStorage, activeCart);
             }
             ImGui::PopStyleColor(2);
 
@@ -866,8 +916,7 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
             if (ImGui::Button("DANG XUAT TAI KHOAN", ImVec2(220, 34))) {
-                authManager.Logout();
-                currentScreen = SCREEN_LOGIN;
+                PerformLogout(authManager, productStorage, activeCart);
             }
             ImGui::PopStyleColor(2);
 
@@ -885,6 +934,49 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
             ImGui::Text("Ho va ten: %s", currentUser->getName().c_str());
             ImGui::Text("Vai tro: %s", currentUser->getPermission() == Admin ? "Admin (Quan tri vien)" : "User (Khach hang)");
             ImGui::Text("So du vi tien hien tai: %s", FormatMoney(currentUser->getBalance()).c_str());
+
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+
+            ImGui::TextColored(ImVec4(0.35f, 0.75f, 1.0f, 1.0f), "GUI YEU CAU NAP TIEN VAO VI (CHO ADMIN DUYET):");
+            ImGui::Spacing();
+            ImGui::Text("So tien muon nap (VND):");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(220);
+            long long stepReq = 50000;
+            long long stepFastReq = 100000;
+            ImGui::InputScalar("##userDepReq", ImGuiDataType_S64, &userDepositReqAmount, &stepReq, &stepFastReq, "%lld");
+            if (userDepositReqAmount < 0) userDepositReqAmount = 0;
+            const long long MAX_REQ_LIMIT = LLONG_MAX;
+            if (userDepositReqAmount > MAX_REQ_LIMIT) userDepositReqAmount = MAX_REQ_LIMIT;
+
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.35f, 1.0f));
+            if (ImGui::Button("GUI YEU CAU NAP TIEN", ImVec2(200, 26))) {
+                if (userDepositReqAmount <= 0) {
+                    userDepositReqMsg = "Loi: So tien yeu cau nap phai lon hon 0 VND!";
+                } else {
+                    DepositRequest req;
+                    req.RequestID = nextDepositReqID++;
+                    req.Username = currentUser->getUsername();
+                    req.FullName = currentUser->getName();
+                    req.Amount = (unsigned long long)userDepositReqAmount;
+                    req.IsHandled = false;
+                    depositRequests.push_back(req);
+                    userDepositReqMsg = "Da gui yeu cau nap " + FormatMoney(req.Amount) + " (Ma YC #" + to_string(req.RequestID) + "). Vui long cho Admin phe duyet!";
+                }
+            }
+            ImGui::PopStyleColor();
+
+            if (!userDepositReqMsg.empty()) {
+                ImGui::Spacing();
+                if (userDepositReqMsg.find("Loi:") == 0) {
+                    ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", userDepositReqMsg.c_str());
+                } else {
+                    ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.5f, 1.0f), "%s", userDepositReqMsg.c_str());
+                }
+            }
 
             ImGui::Spacing();
             ImGui::Separator();
@@ -932,14 +1024,7 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
             if (ImGui::Button("DANG XUAT TAI KHOAN", ImVec2(220, 36))) {
-                if (activeCart != nullptr) {
-                    activeCart->Clear(&productStorage.GetTableRef());
-                    delete activeCart;
-                    activeCart = nullptr;
-                }
-                authManager.Logout();
-                currentScreen = SCREEN_LOGIN;
-                userActionMsg = "";
+                PerformLogout(authManager, productStorage, activeCart);
             }
             ImGui::PopStyleColor(2);
 
@@ -1169,10 +1254,10 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                     string delBtn = "Xoa##" + to_string(i);
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.65f, 0.20f, 0.20f, 1.0f));
                     if (ImGui::Button(delBtn.c_str(), ImVec2(50, 24))) {
-                        string delID = item->ProductID;
-                        if (productStorage.RemoveProduct(delID)) {
-                            adminProdMsg = "Da xoa san pham [" + delID + "] khoi he thong!";
-                        }
+                        deleteProdID = item->ProductID;
+                        deleteProdName = item->getName();
+                        deleteProdIsExpired = false;
+                        showDeleteProdModal = true;
                     }
                     ImGui::PopStyleColor();
                 }
@@ -1183,8 +1268,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
             if (ImGui::Button("DANG XUAT TAI KHOAN ADMIN", ImVec2(240, 34))) {
-                authManager.Logout();
-                currentScreen = SCREEN_LOGIN;
+                PerformLogout(authManager, productStorage, activeCart);
             }
             ImGui::PopStyleColor(2);
 
@@ -1302,10 +1386,10 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
                         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
                         if (ImGui::Button(delExpBtn.c_str(), ImVec2(90, 24))) {
-                            string delID = nearExpiry[i]->ProductID;
-                            if (productStorage.RemoveProduct(delID)) {
-                                adminProdMsg = "Da xuat tieu huy san pham het han [" + delID + "] khoi kho hang!";
-                            }
+                            deleteProdID = nearExpiry[i]->ProductID;
+                            deleteProdName = nearExpiry[i]->getName();
+                            deleteProdIsExpired = true;
+                            showDeleteProdModal = true;
                         }
                         ImGui::PopStyleColor(2);
                     }
@@ -1424,8 +1508,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
             if (ImGui::Button("DANG XUAT TAI KHOAN ADMIN", ImVec2(240, 34))) {
-                authManager.Logout();
-                currentScreen = SCREEN_LOGIN;
+                PerformLogout(authManager, productStorage, activeCart);
             }
             ImGui::PopStyleColor(2);
 
@@ -1464,15 +1547,19 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
             ImGui::SameLine();
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.35f, 1.0f));
             if (ImGui::Button("XAC NHAN NAP TIEN", ImVec2(160, 26))) {
-                Account* targetAcc = accountStorage.GetByUsername(depositUsername);
-                if (targetAcc == nullptr) {
-                    adminAccountMsg = "Loi: Khong tim thay ten dang nhap '" + string(depositUsername) + "'!";
+                if (depositAmount <= 0) {
+                    adminAccountMsg = "Loi: So tien nap phai lon hon 0 VND!";
                 } else {
-                    targetAcc->getWallet().AddMoney((unsigned long long)depositAmount);
-                    if (accountStorage.UpdateAccount(*targetAcc)) {
-                        adminAccountMsg = "Da nap thanh cong " + FormatMoney(depositAmount) + " cho tai khoan " + string(depositUsername) + "!";
+                    Account* targetAcc = accountStorage.GetByUsername(depositUsername);
+                    if (targetAcc == nullptr) {
+                        adminAccountMsg = "Loi: Khong tim thay ten dang nhap '" + string(depositUsername) + "'!";
                     } else {
-                        adminAccountMsg = "Khong the luu so du xuong CSV!";
+                        targetAcc->getWallet().AddMoney((unsigned long long)depositAmount);
+                        if (accountStorage.UpdateAccount(*targetAcc)) {
+                            adminAccountMsg = "Da nap thanh cong " + FormatMoney(depositAmount) + " cho tai khoan " + string(depositUsername) + "!";
+                        } else {
+                            adminAccountMsg = "Khong the luu so du xuong CSV!";
+                        }
                     }
                 }
             }
@@ -1480,7 +1567,91 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
 
             if (!adminAccountMsg.empty()) {
                 ImGui::Spacing();
-                ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.5f, 1.0f), "%s", adminAccountMsg.c_str());
+                if (adminAccountMsg.find("Loi:") == 0) {
+                    ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", adminAccountMsg.c_str());
+                } else {
+                    ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.5f, 1.0f), "%s", adminAccountMsg.c_str());
+                }
+            }
+
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+
+            ImGui::Spacing();
+
+            // Khung danh sách yêu cầu nạp tiền chờ duyệt (dùng chung cho mọi Admin trong phiên)
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.18f, 0.16f, 0.22f, 1.0f));
+            ImGui::BeginChild("PendingDepositBox", ImVec2(0, 150), true);
+            ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.35f, 1.0f), "YEU CAU NAP TIEN DANG CHO DUYET:");
+            ImGui::Spacing();
+
+            int pendingCount = 0;
+            int totalReqs = (int)depositRequests.size();
+            for (int i = 0; i < totalReqs; i++) {
+                if (!depositRequests[i].IsHandled) pendingCount++;
+            }
+
+            if (pendingCount == 0) {
+                ImGui::TextDisabled("Hien tai khong co yeu cau nap tien nao dang cho duyet.");
+            } else {
+                ImGuiTableFlags reqTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
+                if (ImGui::BeginTable("PendingDepositTable", 5, reqTableFlags, ImVec2(0, 100))) {
+                    ImGui::TableSetupColumn("Ma YC", ImGuiTableColumnFlags_WidthFixed, 70.0f);
+                    ImGui::TableSetupColumn("Ten dang nhap", ImGuiTableColumnFlags_WidthFixed, 140.0f);
+                    ImGui::TableSetupColumn("Ho va ten", ImGuiTableColumnFlags_WidthStretch);
+                    ImGui::TableSetupColumn("So tien", ImGuiTableColumnFlags_WidthFixed, 150.0f);
+                    ImGui::TableSetupColumn("Phe duyet", ImGuiTableColumnFlags_WidthFixed, 160.0f);
+                    ImGui::TableHeadersRow();
+
+                    for (int i = 0; i < totalReqs; i++) {
+                        if (depositRequests[i].IsHandled) continue;
+                        DepositRequest& req = depositRequests[i];
+
+                        ImGui::TableNextRow();
+
+                        ImGui::TableSetColumnIndex(0);
+                        ImGui::Text("#%d", req.RequestID);
+
+                        ImGui::TableSetColumnIndex(1);
+                        ImGui::Text("%s", req.Username.c_str());
+
+                        ImGui::TableSetColumnIndex(2);
+                        ImGui::Text("%s", req.FullName.c_str());
+
+                        ImGui::TableSetColumnIndex(3);
+                        ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.5f, 1.0f), "%s", FormatMoney(req.Amount).c_str());
+
+                        ImGui::TableSetColumnIndex(4);
+                        string approveBtn = "Duyet##req_" + to_string(req.RequestID);
+                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.60f, 0.35f, 1.0f));
+                        if (ImGui::Button(approveBtn.c_str(), ImVec2(65, 22))) {
+                            Account* targetAcc = accountStorage.GetByUsername(req.Username);
+                            if (targetAcc == nullptr) {
+                                adminAccountMsg = "Loi: Khong tim thay tai khoan '" + req.Username + "'!";
+                                req.IsHandled = true;
+                            } else {
+                                targetAcc->getWallet().AddMoney(req.Amount);
+                                if (accountStorage.UpdateAccount(*targetAcc)) {
+                                    adminAccountMsg = "Da duyet YC #" + to_string(req.RequestID) + ": nap " + FormatMoney(req.Amount) + " cho '" + req.Username + "'!";
+                                    req.IsHandled = true;
+                                } else {
+                                    adminAccountMsg = "Loi: Khong the luu so du xuong CSV!";
+                                }
+                            }
+                        }
+                        ImGui::PopStyleColor();
+
+                        ImGui::SameLine();
+                        string rejectBtn = "Tu choi##req_" + to_string(req.RequestID);
+                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
+                        if (ImGui::Button(rejectBtn.c_str(), ImVec2(70, 22))) {
+                            req.IsHandled = true;
+                            adminAccountMsg = "Da tu choi yeu cau nap tien #" + to_string(req.RequestID) + " cua '" + req.Username + "'.";
+                        }
+                        ImGui::PopStyleColor();
+                    }
+                    ImGui::EndTable();
+                }
             }
 
             ImGui::EndChild();
@@ -1493,8 +1664,11 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
             vector<Account> allAccs = accountStorage.GetAllAccounts();
             int totalAccs = (int)allAccs.size();
 
+            float accTableH = ImGui::GetWindowHeight() - 390.0f;
+            if (accTableH < 130.0f) accTableH = 130.0f;
+
             ImGuiTableFlags accTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
-            if (ImGui::BeginTable("AccountsTable", 5, accTableFlags, ImVec2(0, ImGui::GetWindowHeight() - 220))) {
+            if (ImGui::BeginTable("AccountsTable", 5, accTableFlags, ImVec2(0, accTableH))) {
                 ImGui::TableSetupColumn("UID", ImGuiTableColumnFlags_WidthFixed, 80.0f);
                 ImGui::TableSetupColumn("Ten dang nhap", ImGuiTableColumnFlags_WidthFixed, 150.0f);
                 ImGui::TableSetupColumn("Ho va ten", ImGuiTableColumnFlags_WidthStretch);
@@ -1531,8 +1705,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
             if (ImGui::Button("DANG XUAT TAI KHOAN ADMIN", ImVec2(240, 34))) {
-                authManager.Logout();
-                currentScreen = SCREEN_LOGIN;
+                PerformLogout(authManager, productStorage, activeCart);
             }
             ImGui::PopStyleColor(2);
 
@@ -1605,6 +1778,61 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
         ImGui::SameLine();
         if (ImGui::Button("Huy bo", ImVec2(110, 34))) {
             showEditProdModal = false;
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
+    }
+
+    // =========================================================
+    // MODAL XÁC NHẬN XÓA SẢN PHẨM (DELETE CONFIRMATION MODAL)
+    // =========================================================
+    if (showDeleteProdModal) {
+        ImGui::OpenPopup("XAC NHAN XOA SAN PHAM##DeleteModal");
+    }
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(460, 200));
+    if (ImGui::BeginPopupModal("XAC NHAN XOA SAN PHAM##DeleteModal", &showDeleteProdModal, ImGuiWindowFlags_NoResize)) {
+        ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f),
+            deleteProdIsExpired ? "CANH BAO: XAC NHAN TIEU HUY SAN PHAM HET HAN" : "CANH BAO: XAC NHAN XOA SAN PHAM");
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::TextWrapped("Ban co chac chan muon xoa san pham [%s] - %s khoi he thong?",
+            deleteProdID.c_str(), deleteProdName.c_str());
+        ImGui::Spacing();
+        ImGui::TextDisabled("Luu y: Hanh dong nay se xoa khoi RAM va file Products.csv, khong the hoan tac.");
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.20f, 0.20f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.90f, 0.25f, 0.25f, 1.0f));
+        if (ImGui::Button("XAC NHAN XOA", ImVec2(150, 34))) {
+            if (productStorage.RemoveProduct(deleteProdID)) {
+                if (deleteProdIsExpired) {
+                    adminProdMsg = "Da xuat tieu huy san pham het han [" + deleteProdID + "] khoi kho hang!";
+                } else {
+                    adminProdMsg = "Da xoa san pham [" + deleteProdID + "] khoi he thong!";
+                }
+            } else {
+                adminProdMsg = "Loi: Khong the xoa san pham [" + deleteProdID + "]!";
+            }
+            showDeleteProdModal = false;
+            deleteProdID = "";
+            deleteProdName = "";
+            deleteProdIsExpired = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::PopStyleColor(2);
+
+        ImGui::SameLine();
+        if (ImGui::Button("Huy bo", ImVec2(110, 34))) {
+            showDeleteProdModal = false;
+            deleteProdID = "";
+            deleteProdName = "";
+            deleteProdIsExpired = false;
             ImGui::CloseCurrentPopup();
         }
 
