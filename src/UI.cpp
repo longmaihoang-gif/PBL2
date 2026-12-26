@@ -213,6 +213,49 @@ static string editProdID = "";
 static char editProdName[128] = "";
 static int editProdPrice = 0;
 static int editProdQty = 0;
+static char editProdDesc[256] = "";
+static string editProdMsg = "";
+
+// Loai bo ky tu xuong dong (\r, \n) va cat khoang trang thua o dau/cuoi chuoi
+string TrimAndCleanText(const string& input) {
+    string cleaned = "";
+    int len = (int)input.length();
+    for (int i = 0; i < len; i++) {
+        char c = input[i];
+        if (c == '\r' || c == '\n') {
+            cleaned += ' ';
+        } else {
+            cleaned += c;
+        }
+    }
+
+    int start = 0;
+    int end = (int)cleaned.length() - 1;
+    while (start <= end && (cleaned[start] == ' ' || cleaned[start] == '\t')) {
+        start++;
+    }
+    while (end >= start && (cleaned[end] == ' ' || cleaned[end] == '\t')) {
+        end--;
+    }
+
+    if (start > end) {
+        return "";
+    }
+    return cleaned.substr(start, end - start + 1);
+}
+
+// Sao chep chuoi an toan vao bo dem char[] (tranh tran bo dem)
+void CopyStringToBuffer(char* dest, int destSize, const string& src) {
+    if (dest == nullptr || destSize <= 0) return;
+    int copyLen = (int)src.length();
+    if (copyLen > destSize - 1) {
+        copyLen = destSize - 1;
+    }
+    for (int i = 0; i < copyLen; i++) {
+        dest[i] = src[i];
+    }
+    dest[copyLen] = '\0';
+}
 
 // Bộ đệm Xác nhận Xóa sản phẩm (Admin Delete Confirm)
 static bool showDeleteProdModal = false;
@@ -233,7 +276,7 @@ static char depositUsername[64] = "";
 static long long depositAmount = 100000;
 static string adminAccountMsg = "";
 
-// Yêu cầu nạp tiền trong phiên chạy (lưu trên RAM của GUI, không tạo thêm file CSV)
+// Yêu cầu nạp tiền (đồng bộ trực tiếp với tệp CSV để không mất khi tắt ứng dụng)
 struct DepositRequest {
     int RequestID;
     string Username;
@@ -241,10 +284,59 @@ struct DepositRequest {
     unsigned long long Amount;
     bool IsHandled; // false: Cho duyet, true: Da xu ly (an voi moi Admin)
 };
+static const string DEPOSIT_REQUESTS_PATH = "Data/DepositRequests.csv";
 static vector<DepositRequest> depositRequests;
 static int nextDepositReqID = 1;
 static long long userDepositReqAmount = 100000;
 static string userDepositReqMsg = "";
+
+// Tải danh sách yêu cầu nạp tiền từ tệp CSV
+void LoadDepositRequests() {
+    depositRequests.clear();
+    nextDepositReqID = 1;
+
+    vector<vector<string>> rows;
+    if (!DataManager::ReadCSV(DEPOSIT_REQUESTS_PATH, rows, true)) {
+        return;
+    }
+
+    int rowCount = (int)rows.size();
+    for (int i = 0; i < rowCount; i++) {
+        vector<string>& tokens = rows[i];
+        if ((int)tokens.size() < 5) continue;
+
+        DepositRequest req;
+        try { req.RequestID = stoi(tokens[0]); } catch (...) { continue; }
+        req.Username = tokens[1];
+        req.FullName = tokens[2];
+        try { req.Amount = stoull(tokens[3]); } catch (...) { req.Amount = 0; }
+        req.IsHandled = (tokens[4] == "1");
+
+        depositRequests.push_back(req);
+        if (req.RequestID >= nextDepositReqID) {
+            nextDepositReqID = req.RequestID + 1;
+        }
+    }
+}
+
+// Lưu toàn bộ danh sách yêu cầu nạp tiền xuống tệp CSV
+bool SaveDepositRequests() {
+    vector<vector<string>> rows;
+    int totalReqs = (int)depositRequests.size();
+    for (int i = 0; i < totalReqs; i++) {
+        DepositRequest& req = depositRequests[i];
+        vector<string> row;
+        row.push_back(to_string(req.RequestID));
+        row.push_back(req.Username);
+        row.push_back(req.FullName);
+        row.push_back(to_string(req.Amount));
+        row.push_back(req.IsHandled ? "1" : "0");
+        rows.push_back(row);
+    }
+
+    string header = "RequestID,Username,FullName,Amount,IsHandled";
+    return DataManager::WriteCSV(DEPOSIT_REQUESTS_PATH, header, rows);
+}
 
 // =================================================================
 //  RESET TOÀN BỘ TRẠNG THÁI GIAO DIỆN KHI ĐĂNG XUẤT / ĐỔI TÀI KHOẢN
@@ -266,10 +358,13 @@ void ResetUIState() {
     changePassMsg = "";
 
     showAddProdModal = false;
+    newProdDesc[0] = '\0';
     adminProdMsg = "";
 
     showEditProdModal = false;
     editProdID = "";
+    editProdDesc[0] = '\0';
+    editProdMsg = "";
 
     showDeleteProdModal = false;
     deleteProdID = "";
@@ -296,6 +391,9 @@ void PerformLogout(AuthManager& authManager, ProductStorage& productStorage, Car
     }
     authManager.Logout();
     ResetUIState();
+    loginUser[0] = '\0';
+    loginPass[0] = '\0';
+    loginStatusMsg = "";
     currentScreen = SCREEN_LOGIN;
 }
 
@@ -318,7 +416,7 @@ void RenderHeaderBar(AuthManager& authManager, ProductStorage& productStorage, C
     if (availWidth > 750.0f) {
         ImGui::SameLine();
         ImGui::SetCursorPosX(availWidth - 560.0f);
-        ImGui::Text("Nguoi dung: %s (%s)", acc->getName().c_str(), roleStr.c_str());
+        ImGui::Text("Nguoi dung: %s %s", acc->getName().c_str(), roleStr.c_str());
 
         ImGui::SameLine();
         ImGui::TextColored(ImVec4(0.40f, 1.00f, 0.50f, 1.0f), "| Vi: %s", FormatMoney(acc->getBalance()).c_str());
@@ -445,21 +543,30 @@ void RenderLoginScreen(AuthManager& authManager, AccountStorage& accountStorage,
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.40f, 0.70f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.50f, 0.85f, 1.0f));
             if (ImGui::Button("DANG KY TAI KHOAN NGAY", ImVec2(-1, 38))) {
-                AuthResult res = authManager.Register(regUser, regPass, regFullName, User, 0);
-                if (res == AUTH_SUCCESS) {
-                    regStatusMsg = "Dang ky thanh cong! Vui long chuyen sang tab Dang nhap.";
-                    regStatusColor = ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
-                    strcpy(loginUser, regUser);
-                    strcpy(loginPass, regPass);
-                } else if (res == AUTH_ERR_USER_ALREADY_EXISTS) {
-                    regStatusMsg = "Ten dang nhap nay da ton tai!";
-                    regStatusColor = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
-                } else if (res == AUTH_ERR_EMPTY_INPUT) {
-                    regStatusMsg = "Vui long dien day du tat ca thong tin!";
+                string cleanRegName = TrimAndCleanText(regFullName);
+                string cleanRegUser = TrimAndCleanText(regUser);
+                string cleanRegPass = TrimAndCleanText(regPass);
+
+                if (cleanRegName.empty() || cleanRegUser.empty() || cleanRegPass.empty()) {
+                    regStatusMsg = "Vui long dien day du thong tin (khong duoc chi chua khoang trang)!";
                     regStatusColor = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
                 } else {
-                    regStatusMsg = "Khong the luu tai khoan xuong CSV!";
-                    regStatusColor = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
+                    AuthResult res = authManager.Register(cleanRegUser, cleanRegPass, cleanRegName, User, 0);
+                    if (res == AUTH_SUCCESS) {
+                        regStatusMsg = "Dang ky thanh cong! Vui long chuyen sang tab Dang nhap.";
+                        regStatusColor = ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
+                        CopyStringToBuffer(loginUser, sizeof(loginUser), cleanRegUser);
+                        CopyStringToBuffer(loginPass, sizeof(loginPass), cleanRegPass);
+                    } else if (res == AUTH_ERR_USER_ALREADY_EXISTS) {
+                        regStatusMsg = "Ten dang nhap nay da ton tai!";
+                        regStatusColor = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
+                    } else if (res == AUTH_ERR_EMPTY_INPUT) {
+                        regStatusMsg = "Vui long dien day du tat ca thong tin!";
+                        regStatusColor = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
+                    } else {
+                        regStatusMsg = "Khong the luu tai khoan xuong CSV!";
+                        regStatusColor = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
+                    }
                 }
             }
             ImGui::PopStyleColor(2);
@@ -573,7 +680,10 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
 
             ImGui::Spacing();
             if (!userActionMsg.empty()) {
-                ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.4f, 1.0f), "%s", userActionMsg.c_str());
+                ImVec4 userMsgColor = (userActionMsg.find("Loi") == 0 || userActionMsg.find("Khong") == 0)
+                    ? ImVec4(1.0f, 0.4f, 0.4f, 1.0f)
+                    : ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
+                ImGui::TextColored(userMsgColor, "%s", userActionMsg.c_str());
                 ImGui::Spacing();
             }
 
@@ -633,7 +743,7 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
                         ImGui::Text("%d", item->QuantityRemaining);
                     }
 
-                    // Cột 6: Đa hình thông tin đặc thù
+                    // Cột 6: Đa hình thông tin đặc thù & mô tả sản phẩm
                     ImGui::TableSetColumnIndex(5);
                     FoodItem* food = dynamic_cast<FoodItem*>(item);
                     ElectronicItem* elec = dynamic_cast<ElectronicItem*>(item);
@@ -641,8 +751,11 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
                         ImGui::TextDisabled("NSX: %s | HSD: %s", food->ManufactureDate.c_str(), food->ExpiryDate.c_str());
                     } else if (elec != nullptr) {
                         ImGui::TextDisabled("Bao hanh: %d thang | %dW", elec->WarrantyMonths, elec->PowerWatts);
-                    } else {
-                        ImGui::TextDisabled("%s", item->Description.c_str());
+                    }
+                    if (!item->Description.empty()) {
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.68f, 0.75f, 0.84f, 1.0f));
+                        ImGui::TextWrapped("%s", item->Description.c_str());
+                        ImGui::PopStyleColor();
                     }
 
                     // Cột 7: Số lượng chọn mua
@@ -957,14 +1070,42 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
                 if (userDepositReqAmount <= 0) {
                     userDepositReqMsg = "Loi: So tien yeu cau nap phai lon hon 0 VND!";
                 } else {
-                    DepositRequest req;
-                    req.RequestID = nextDepositReqID++;
-                    req.Username = currentUser->getUsername();
-                    req.FullName = currentUser->getName();
-                    req.Amount = (unsigned long long)userDepositReqAmount;
-                    req.IsHandled = false;
-                    depositRequests.push_back(req);
-                    userDepositReqMsg = "Da gui yeu cau nap " + FormatMoney(req.Amount) + " (Ma YC #" + to_string(req.RequestID) + "). Vui long cho Admin phe duyet!";
+                    unsigned long long reqAmount = (unsigned long long)userDepositReqAmount;
+                    unsigned long long curBal = currentUser->getBalance();
+                    unsigned long long pendingTotal = 0;
+                    int totalReqs = (int)depositRequests.size();
+                    bool pendingOverflow = false;
+                    for (int i = 0; i < totalReqs; i++) {
+                        if (!depositRequests[i].IsHandled && depositRequests[i].Username == currentUser->getUsername()) {
+                            if (depositRequests[i].Amount > Wallet::MAX_BALANCE - pendingTotal) {
+                                pendingOverflow = true;
+                                break;
+                            }
+                            pendingTotal += depositRequests[i].Amount;
+                        }
+                    }
+
+                    if (curBal >= Wallet::MAX_BALANCE) {
+                        userDepositReqMsg = "Loi: Vi tien da dat gioi han toi da (" + FormatMoney(Wallet::MAX_BALANCE) + ")!";
+                    } else if (pendingOverflow || pendingTotal >= Wallet::MAX_BALANCE - curBal) {
+                        userDepositReqMsg = "Loi: Tong so tien cac yeu cau dang cho da cham gioi han vi!";
+                    } else if (reqAmount > (Wallet::MAX_BALANCE - curBal - pendingTotal)) {
+                        unsigned long long canRequest = Wallet::MAX_BALANCE - curBal - pendingTotal;
+                        userDepositReqMsg = "Loi: Vuot gioi han vi! Ban chi co the yeu cau toi da " + FormatMoney(canRequest) + ".";
+                    } else {
+                        DepositRequest req;
+                        req.RequestID = nextDepositReqID++;
+                        req.Username = currentUser->getUsername();
+                        req.FullName = currentUser->getName();
+                        req.Amount = reqAmount;
+                        req.IsHandled = false;
+                        depositRequests.push_back(req);
+                        if (SaveDepositRequests()) {
+                            userDepositReqMsg = "Da gui yeu cau nap " + FormatMoney(req.Amount) + " (Ma YC #" + to_string(req.RequestID) + "). Vui long cho Admin phe duyet!";
+                        } else {
+                            userDepositReqMsg = "Loi: Khong the luu yeu cau nap tien xuong CSV!";
+                        }
+                    }
                 }
             }
             ImGui::PopStyleColor();
@@ -994,15 +1135,23 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
 
             ImGui::Spacing();
             if (!changePassMsg.empty()) {
-                ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", changePassMsg.c_str());
+                ImVec4 passColor = (changePassMsg == "Doi mat khau thanh cong!")
+                    ? ImVec4(0.4f, 1.0f, 0.4f, 1.0f)
+                    : ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
+                ImGui::TextColored(passColor, "%s", changePassMsg.c_str());
                 ImGui::Spacing();
             }
 
             if (ImGui::Button("CAP NHAT MAT KHAU", ImVec2(200, 34))) {
-                if (string(changeNewPass) != string(changeConfirmPass)) {
+                string cleanNewPass = TrimAndCleanText(changeNewPass);
+                string cleanConfirmPass = TrimAndCleanText(changeConfirmPass);
+
+                if (cleanNewPass.empty()) {
+                    changePassMsg = "Loi: Mat khau moi khong duoc de trong hoac chi chua khoang trang!";
+                } else if (cleanNewPass != cleanConfirmPass) {
                     changePassMsg = "Mat khau xac nhan khong khop!";
                 } else {
-                    AuthResult res = authManager.ChangePassword(changeOldPass, changeNewPass);
+                    AuthResult res = authManager.ChangePassword(changeOldPass, cleanNewPass);
                     if (res == AUTH_SUCCESS) {
                         changePassMsg = "Doi mat khau thanh cong!";
                         changeOldPass[0] = '\0';
@@ -1078,16 +1227,17 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
 
             ImGui::SameLine();
             if (!adminProdMsg.empty()) {
-                ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.4f, 1.0f), "%s", adminProdMsg.c_str());
+                ImVec4 msgColor = (adminProdMsg.find("Loi") == 0) ? ImVec4(1.0f, 0.4f, 0.4f, 1.0f) : ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
+                ImGui::TextColored(msgColor, "%s", adminProdMsg.c_str());
             }
 
             // FORM THÊM SẢN PHẨM MỚI (COLLAPSIBLE / MODAL)
             if (showAddProdModal) {
                 ImGui::Spacing();
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.16f, 0.18f, 0.24f, 1.0f));
-                ImGui::BeginChild("AddProdBox", ImVec2(0, 240), true);
+                ImGui::BeginChild("AddProdBox", ImVec2(0, 295), true);
 
-                ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "NHAP THONG TIN SAN PHAM MOI (Tu dong ghi Write-Through vao Products.csv):");
+                ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "NHAP THONG TIN SAN PHAM MOI:");
                 ImGui::Spacing();
 
                 ImGui::Columns(2, "AddProdCols", false);
@@ -1138,36 +1288,49 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
 
                 ImGui::Columns(1);
                 ImGui::Spacing();
+                ImGui::Text("Mo ta san pham:");
+                ImGui::SetNextItemWidth(-1);
+                ImGui::InputTextWithHint("##newDesc", "De trong neu dung mo ta mac dinh", newProdDesc, sizeof(newProdDesc));
+                ImGui::Spacing();
 
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.25f, 0.60f, 0.40f, 1.0f));
                 if (ImGui::Button("LUU SAN PHAM VAO KHO", ImVec2(200, 32))) {
-                    if (strlen(newProdID) == 0 || strlen(newProdName) == 0) {
-                        adminProdMsg = "Vui long nhap Ma SP va Ten san pham!";
+                    string cleanID = TrimAndCleanText(newProdID);
+                    string cleanName = TrimAndCleanText(newProdName);
+                    string cleanDesc = TrimAndCleanText(newProdDesc);
+                    string cleanNSX = TrimAndCleanText(newProdNSX);
+                    string cleanHSD = TrimAndCleanText(newProdHSD);
+
+                    if (cleanID.empty() || cleanName.empty()) {
+                        adminProdMsg = "Loi: Ma SP va Ten san pham khong duoc de trong hoac chi chua khoang trang!";
                     } else if (newProdPrice <= 0) {
                         adminProdMsg = "Loi nghiep vu: Gia ban san pham phai lon hon 0 VND!";
                     } else if (newProdQty < 0) {
                         adminProdMsg = "Loi nghiep vu: So luong ton kho khong the la so am!";
-                    } else if (productStorage.Exists(newProdID)) {
-                        adminProdMsg = "Ma san pham nay da ton tai!";
-                    } else if (newProdType == 0 && (!IsValidDateFormat(newProdNSX) || !IsValidDateFormat(newProdHSD))) {
-                        adminProdMsg = "Dinh dang ngay phai dung chuan YYYY-MM-DD (Vi du: 2024-03-01)!";
-                    } else if (newProdType == 0 && string(newProdNSX) > string(newProdHSD)) {
+                    } else if (productStorage.Exists(cleanID)) {
+                        adminProdMsg = "Loi: Ma san pham nay da ton tai!";
+                    } else if (newProdType == 0 && (!IsValidDateFormat(cleanNSX.c_str()) || !IsValidDateFormat(cleanHSD.c_str()))) {
+                        adminProdMsg = "Loi: Dinh dang ngay phai dung chuan YYYY-MM-DD (Vi du: 2024-03-01)!";
+                    } else if (newProdType == 0 && cleanNSX > cleanHSD) {
                         adminProdMsg = "Loi nghiep vu: Ngay san xuat (NSX) khong duoc sau Han su dung (HSD)!";
                     } else if (newProdType == 1 && (newProdWarranty < 0 || newProdPower < 0)) {
                         adminProdMsg = "Loi nghiep vu: Bao hanh va Cong suat khong the la so am!";
                     } else {
                         ShopItem* newItem = nullptr;
                         if (newProdType == 0) {
-                            newItem = new FoodItem(newProdID, newProdName, (long long)newProdPrice, newProdQty, "Thuc pham tuoi ngon", newProdNSX, newProdHSD);
+                            string finalDesc = cleanDesc.empty() ? "Thuc pham tuoi ngon" : cleanDesc;
+                            newItem = new FoodItem(cleanID, cleanName, (long long)newProdPrice, newProdQty, finalDesc, cleanNSX, cleanHSD);
                         } else {
-                            newItem = new ElectronicItem(newProdID, newProdName, (long long)newProdPrice, newProdQty, "Thiet bi dien gia dung", newProdWarranty, newProdPower);
+                            string finalDesc = cleanDesc.empty() ? "Thiet bi dien gia dung" : cleanDesc;
+                            newItem = new ElectronicItem(cleanID, cleanName, (long long)newProdPrice, newProdQty, finalDesc, newProdWarranty, newProdPower);
                         }
 
                         if (productStorage.AddProduct(newItem)) {
-                            adminProdMsg = "Da them thanh cong san pham [" + string(newProdID) + "] vao he thong!";
+                            adminProdMsg = "Da them thanh cong san pham [" + cleanID + "] vao he thong!";
                             showAddProdModal = false;
                             newProdID[0] = '\0';
                             newProdName[0] = '\0';
+                            newProdDesc[0] = '\0';
                         } else {
                             adminProdMsg = "Loi khi luu san pham vao he thong!";
                         }
@@ -1233,8 +1396,11 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                         ImGui::TextDisabled("NSX: %s | HSD: %s", food->ManufactureDate.c_str(), food->ExpiryDate.c_str());
                     } else if (elec != nullptr) {
                         ImGui::TextDisabled("BH: %d thang | %dW", elec->WarrantyMonths, elec->PowerWatts);
-                    } else {
-                        ImGui::TextDisabled("%s", item->Description.c_str());
+                    }
+                    if (!item->Description.empty()) {
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.68f, 0.75f, 0.84f, 1.0f));
+                        ImGui::TextWrapped("%s", item->Description.c_str());
+                        ImGui::PopStyleColor();
                     }
 
                     // Thao tác: Chỉnh sửa (Edit) & Xóa sản phẩm
@@ -1243,9 +1409,11 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.45f, 0.70f, 1.0f));
                     if (ImGui::Button(editBtn.c_str(), ImVec2(50, 24))) {
                         editProdID = item->ProductID;
-                        strcpy(editProdName, item->getName().c_str());
+                        CopyStringToBuffer(editProdName, sizeof(editProdName), item->getName());
+                        CopyStringToBuffer(editProdDesc, sizeof(editProdDesc), item->Description);
                         editProdPrice = (int)item->Price;
                         editProdQty = item->QuantityRemaining;
+                        editProdMsg = "";
                         showEditProdModal = true;
                     }
                     ImGui::PopStyleColor();
@@ -1282,7 +1450,10 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
             ImGui::Spacing();
 
             if (!adminProdMsg.empty()) {
-                ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.4f, 1.0f), "%s", adminProdMsg.c_str());
+                ImVec4 tab2MsgColor = (adminProdMsg.find("Loi") == 0)
+                    ? ImVec4(1.0f, 0.4f, 0.4f, 1.0f)
+                    : ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
+                ImGui::TextColored(tab2MsgColor, "%s", adminProdMsg.c_str());
                 ImGui::Spacing();
             }
 
@@ -1554,11 +1725,13 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                     if (targetAcc == nullptr) {
                         adminAccountMsg = "Loi: Khong tim thay ten dang nhap '" + string(depositUsername) + "'!";
                     } else {
-                        targetAcc->getWallet().AddMoney((unsigned long long)depositAmount);
-                        if (accountStorage.UpdateAccount(*targetAcc)) {
+                        if (!targetAcc->getWallet().AddMoney((unsigned long long)depositAmount)) {
+                            adminAccountMsg = "Loi: Vuot gioi han so du toi da cua vi (" + FormatMoney(Wallet::MAX_BALANCE) + ")!";
+                        } else if (accountStorage.UpdateAccount(*targetAcc)) {
                             adminAccountMsg = "Da nap thanh cong " + FormatMoney(depositAmount) + " cho tai khoan " + string(depositUsername) + "!";
                         } else {
-                            adminAccountMsg = "Khong the luu so du xuong CSV!";
+                            targetAcc->getWallet().CostMoney((unsigned long long)depositAmount);
+                            adminAccountMsg = "Loi: Khong the luu so du xuong CSV!";
                         }
                     }
                 }
@@ -1629,12 +1802,16 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                             if (targetAcc == nullptr) {
                                 adminAccountMsg = "Loi: Khong tim thay tai khoan '" + req.Username + "'!";
                                 req.IsHandled = true;
+                                SaveDepositRequests();
                             } else {
-                                targetAcc->getWallet().AddMoney(req.Amount);
-                                if (accountStorage.UpdateAccount(*targetAcc)) {
+                                if (!targetAcc->getWallet().AddMoney(req.Amount)) {
+                                    adminAccountMsg = "Loi: Khong the duyet YC #" + to_string(req.RequestID) + " vi vuot gioi han so du toi da (" + FormatMoney(Wallet::MAX_BALANCE) + ")!";
+                                } else if (accountStorage.UpdateAccount(*targetAcc)) {
                                     adminAccountMsg = "Da duyet YC #" + to_string(req.RequestID) + ": nap " + FormatMoney(req.Amount) + " cho '" + req.Username + "'!";
                                     req.IsHandled = true;
+                                    SaveDepositRequests();
                                 } else {
+                                    targetAcc->getWallet().CostMoney(req.Amount);
                                     adminAccountMsg = "Loi: Khong the luu so du xuong CSV!";
                                 }
                             }
@@ -1646,6 +1823,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
                         if (ImGui::Button(rejectBtn.c_str(), ImVec2(70, 22))) {
                             req.IsHandled = true;
+                            SaveDepositRequests();
                             adminAccountMsg = "Da tu choi yeu cau nap tien #" + to_string(req.RequestID) + " cua '" + req.Username + "'.";
                         }
                         ImGui::PopStyleColor();
@@ -1723,7 +1901,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
     }
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(480, 360));
+    ImGui::SetNextWindowSize(ImVec2(480, 420));
     if (ImGui::BeginPopupModal("CHINH SUA SAN PHAM##EditModal", &showEditProdModal, ImGuiWindowFlags_NoResize)) {
         ImGui::TextColored(ImVec4(0.35f, 0.75f, 1.0f, 1.0f), "CAP NHAT SAN PHAM: %s", editProdID.c_str());
         ImGui::Separator();
@@ -1732,6 +1910,11 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
         ImGui::Text("Ten san pham:");
         ImGui::SetNextItemWidth(-1);
         ImGui::InputText("##editProdName", editProdName, sizeof(editProdName));
+
+        ImGui::Spacing();
+        ImGui::Text("Mo ta san pham:");
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##editProdDesc", "Nhap mo ta san pham...", editProdDesc, sizeof(editProdDesc));
 
         ImGui::Spacing();
         ImGui::Text("Don gia ban (VND):");
@@ -1749,26 +1932,38 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
         ImGui::InputInt("##editProdQty", &editProdQty, qtyStep, qtyFastStep);
         if (editProdQty < 0) editProdQty = 0;
 
+        if (!editProdMsg.empty()) {
+            ImGui::Spacing();
+            ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", editProdMsg.c_str());
+        }
+
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
 
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.60f, 0.35f, 1.0f));
         if (ImGui::Button("LUU THAY DOI", ImVec2(150, 34))) {
-            if (editProdPrice <= 0) {
-                adminProdMsg = "Loi: Gia ban san pham phai lon hon 0!";
+            string cleanEditName = TrimAndCleanText(editProdName);
+            string cleanEditDesc = TrimAndCleanText(editProdDesc);
+
+            if (cleanEditName.empty()) {
+                editProdMsg = "Loi: Ten san pham khong duoc de trong hoac chi chua khoang trang!";
+            } else if (editProdPrice <= 0) {
+                editProdMsg = "Loi: Gia ban san pham phai lon hon 0!";
             } else {
                 ShopItem* target = productStorage.GetByID(editProdID);
                 if (target != nullptr) {
-                    target->setName(editProdName);
+                    target->setName(cleanEditName);
+                    target->Description = cleanEditDesc;
                     target->Price = editProdPrice;
                     target->QuantityRemaining = editProdQty;
                     if (productStorage.UpdateProduct(target)) {
                         adminProdMsg = "Da cap nhat thanh cong san pham [" + editProdID + "]!";
+                        editProdMsg = "";
                         showEditProdModal = false;
                         ImGui::CloseCurrentPopup();
                     } else {
-                        adminProdMsg = "Loi: Khong the luu xuong tep du lieu!";
+                        editProdMsg = "Loi: Khong the luu xuong tep du lieu!";
                     }
                 }
             }
@@ -1777,6 +1972,7 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
 
         ImGui::SameLine();
         if (ImGui::Button("Huy bo", ImVec2(110, 34))) {
+            editProdMsg = "";
             showEditProdModal = false;
             ImGui::CloseCurrentPopup();
         }
@@ -1916,6 +2112,7 @@ int main() {
     AccountStorage accountStorage("Data/Accounts.csv");
     ProductStorage productStorage("Data/Products.csv");
     OrderStorage orderStorage("Data/Orders.csv");
+    LoadDepositRequests();
 
     AuthManager authManager(&accountStorage);
     ProductService productService(&productStorage);

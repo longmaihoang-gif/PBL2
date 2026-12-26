@@ -24,9 +24,16 @@ class Wallet : public Entity {
         unsigned long long GetMoneyCount() const { return Balance; }
         unsigned long long getBalance() const { return Balance; }
 
-        // Nạp tiền vào ví (Add Money)
-        void AddMoney(const unsigned long long &amount) {
+        // Gioi han so du toi da cua vi (bang gia tri cuc dai cua kieu long long 64-bit)
+        static const unsigned long long MAX_BALANCE = 9223372036854775807ULL;
+
+        // Nạp tiền vào ví (Add Money - trả về false nếu vượt trần số dư)
+        bool AddMoney(const unsigned long long &amount) {
+            if (Balance > MAX_BALANCE || amount > MAX_BALANCE - Balance) {
+                return false;
+            }
             Balance += amount;
+            return true;
         }
 
         // Tiêu trừ tiền từ ví (Cost Money - trả về false nếu không đủ tiền)
@@ -41,6 +48,9 @@ class Wallet : public Entity {
         // Chuyển tiền sang ví mục tiêu (Transfer Money)
         bool TransferMoney(Wallet &target, const unsigned long long &amount) {
             if (this == &target) return true;
+            if (target.Balance > MAX_BALANCE || amount > MAX_BALANCE - target.Balance) {
+                return false;
+            }
             if (CostMoney(amount)) {
                 target.AddMoney(amount);
                 return true;

@@ -39,7 +39,8 @@ PBL2/
 ├── Data/                # Thư mục lưu trữ cơ sở dữ liệu cục bộ (.csv)
 │   ├── Accounts.csv     # Cơ sở dữ liệu tài khoản
 │   ├── Products.csv     # Cơ sở dữ liệu danh mục hàng hóa
-│   └── Orders.csv       # Cơ sở dữ liệu lịch sử đơn hàng
+│   ├── Orders.csv       # Cơ sở dữ liệu lịch sử đơn hàng
+│   └── DepositRequests.csv # Cơ sở dữ liệu yêu cầu nạp tiền chờ duyệt
 ├── Invoices/            # Thư mục lưu trữ phiếu in hóa đơn bán lẻ (.txt) in nhiệt
 ├── build.bat            # Kịch bản tự động biên dịch và khởi chạy dự án
 ├── Idea.md              # Tài liệu phân tích yêu cầu & thiết kế tính năng
@@ -57,7 +58,7 @@ Dự án áp dụng mô hình phân lớp rõ ràng nhằm triệt tiêu sự ph
 | **Tầng 4: Giao diện (Presentation Layer)** | Nhận dữ liệu đầu vào từ người dùng và trực quan hóa thông tin lên màn hình. | `src/UI.cpp` (Dear ImGui + GLFW) và `src/Main.cpp` (Console Test Suite) |
 | **Tầng 3: Nghiệp vụ & Thuật toán (Business Logic Layer)** | Xử lý các quy tắc nghiệp vụ, thuật toán tìm kiếm, cảnh báo, thanh toán và hoàn tác. | `AuthManager`, `ProductService`, `OrderManager`, `Cart` |
 | **Tầng 2: Truy xuất dữ liệu RAM (Data Access Layer)** | Quản lý cấu trúc dữ liệu bộ nhớ trong (HashTable, DLinkedList) và ánh xạ với đĩa cứng. | `AccountStorage`, `ProductStorage`, `OrderStorage`, `HashTable<T>`, `DLinkedList<T>`, `Entity` |
-| **Tầng 1: Cơ sở dữ liệu (Database Layer)** | Lưu trữ dữ liệu bền vững dạng tệp tin và bóc tách dữ liệu theo chuẩn RFC 4180. | `DataManager`, `Accounts.csv`, `Products.csv`, `Orders.csv`, thư mục `Invoices/` |
+| **Tầng 1: Cơ sở dữ liệu (Database Layer)** | Lưu trữ dữ liệu bền vững dạng tệp tin và bóc tách dữ liệu theo chuẩn RFC 4180. | `DataManager`, `Accounts.csv`, `Products.csv`, `Orders.csv`, `DepositRequests.csv`, thư mục `Invoices/` |
 
 ---
 
@@ -90,6 +91,9 @@ Dự án áp dụng mô hình phân lớp rõ ràng nhằm triệt tiêu sự ph
   - `FoodItem`: Ghi đè `GetInfo()` bổ sung Ngày sản xuất (NSX) và Hạn sử dụng (HSD).
   - `ElectronicItem`: Ghi đè `GetInfo()` bổ sung Thời hạn bảo hành và Công suất tiêu thụ.
   - `Cart`: Ghi đè `GetInfo()` hiển thị Tên giỏ hàng, Tổng số loại mặt hàng và Tổng tiền tạm tính.
+- **Bảo vệ Tràn Số Ví Tiền (`Wallet` - `Trade.h`):**
+  - Thiết lập trần số dư `Wallet::MAX_BALANCE = 9223372036854775807ULL` (khớp giới hạn `long long` 64-bit).
+  - Các phương thức `AddMoney()` và `TransferMoney()` trả về kiểu `bool`, kiểm tra bằng phép trừ an toàn (`amount > MAX_BALANCE - Balance`) nhằm ngăn chặn tuyệt đối hiện tượng tràn số khi cộng dồn.
 
 ---
 
@@ -148,27 +152,28 @@ Toàn bộ hệ thống giao diện đồ họa tương tác thời gian thực 
 2. **Màn hình Xác thực & Đăng ký (`RenderLoginScreen`):**
    - Hộp thoại căn giữa màn hình với 2 tab tách biệt: **Đăng nhập** và **Đăng ký mới**.
    - Kiểm tra rỗng, kiểm tra mật khẩu và bẫy lỗi trực quan bằng màu sắc (`AUTH_ERR_EMPTY_INPUT`, `AUTH_ERR_WRONG_PASSWORD`, `AUTH_ERR_USER_ALREADY_EXISTS`).
-   - Tích hợp các nút **Đăng nhập nhanh** (Quick Login) cho Admin (`admin/admin123`) và Khách hàng (`khachhang1/123456`), tối ưu thao tác khi vấn đáp bảo vệ đồ án.
+   - Tài khoản đăng ký mới mặc định được gán quyền `User` (Khách hàng) với số dư khởi tạo `0 VND` (không cho phép tự đăng ký quyền Quản trị viên hoặc tự thiết lập số dư).
+   - Cơ chế đăng xuất an toàn (`PerformLogout()`): Hoàn trả tồn kho giỏ hàng, gọi `ResetUIState()` dọn sạch bộ đệm giao diện và xóa trắng đồng thời tên đăng nhập (`loginUser`), mật khẩu (`loginPass`) cùng thông báo trạng thái (`loginStatusMsg`).
 
 3. **Giao diện Khách hàng & Bán lẻ (`RenderUserScreen`):**
    - **Thanh tiêu đề (Header Bar):** Hiển thị danh tính, vai trò và số dư ví tiền thời gian thực (`FormatMoney`).
-   - **Tab 1 - Mua sắm & Danh mục:** Thanh tìm kiếm theo tên không phân biệt hoa thường, bộ lọc phân loại (`Food` / `Electronics`), bảng sản phẩm hiển thị thông tin đa hình (HSD/NSX hoặc Bảo hành/Công suất), ô chọn số lượng mua và nút **Thêm vào giỏ** (kiểm tra tồn kho tự động).
+   - **Tab 1 - Mua sắm & Danh mục:** Thanh tìm kiếm theo tên không phân biệt hoa thường, bộ lọc phân loại (`Food` / `Electronics`), bảng sản phẩm hiển thị thông tin đa hình (HSD/NSX hoặc Bảo hành/Công suất) kèm mô tả sản phẩm (`Description`) tự xuống dòng bên dưới, ô chọn số lượng mua và nút **Thêm vào giỏ** (kiểm tra tồn kho tự động).
    - **Tab 2 - Giỏ hàng & Hoàn tác (Undo LIFO):** Bảng chi tiết giỏ hàng, tính tổng tiền tự động. Nút **Hoàn tác (Undo LIFO)** rút node ở đỉnh ngăn xếp và trả lại tồn kho tức thì. Nút **Thanh toán (Checkout)** trừ số dư ví, cập nhật tồn kho xuống `Products.csv`, xuất phiếu in nhiệt `.txt` trong `Invoices/` và ghi vào `Orders.csv`.
    - **Tab 3 - Lịch sử Đơn hàng cá nhân:** Lọc các đơn của tài khoản hiện tại qua `OrderManager::FilterByCustomer(UID)`.
-   - **Tab 4 - Thông tin cá nhân & Đổi mật khẩu:** Xem chi tiết hồ sơ tài khoản và biểu mẫu cập nhật mật khẩu an toàn.
+   - **Tab 4 - Thông tin cá nhân, Yêu cầu nạp tiền & Đổi mật khẩu:** Xem chi tiết hồ sơ tài khoản, gửi yêu cầu nạp tiền chờ Admin phê duyệt (đồng bộ xuống `Data/DepositRequests.csv`, chặn số `<= 0` và kiểm tra chống tràn tổng `số dư hiện tại + yêu cầu đang chờ + yêu cầu mới <= Wallet::MAX_BALANCE`), và biểu mẫu cập nhật mật khẩu an toàn.
 
 4. **Giao diện Quản trị viên (`RenderAdminScreen`):**
-   - **Tab 1 - Quản lý Kho hàng:** Biểu mẫu thêm sản phẩm mới (Write-Through vào `Products.csv`), nút cộng nhanh tồn kho `+5 Kho`, và nút **Xóa sản phẩm** thu hồi bộ nhớ an toàn.
-   - **Tab 2 - Cảnh báo Tồn kho & Cận date:** Bảng cảnh báo tồn kho dưới 5 món (`GetLowStockProducts(5)`), bảng lọc thực phẩm cận date hoặc quá hạn trước mốc ngày chỉ định (`GetExpiringFoodProducts`).
+   - **Tab 1 - Quản lý Kho hàng:** Biểu mẫu thêm sản phẩm mới có ô nhập **Mô tả sản phẩm** (tự động gán mặc định nếu để trống), modal chỉnh sửa hỗ trợ cập nhật Tên, Mô tả, Giá bán và Số lượng tồn kho. Áp dụng hàm `TrimAndCleanText()` để loại bỏ ký tự xuống dòng (`\r`, `\n`), cắt khoảng trắng thừa và chặn mã/tên rỗng hoặc chỉ chứa khoảng trắng; sử dụng `CopyStringToBuffer()` để chống tràn bộ đệm. Bảng sản phẩm hiển thị đồng thời thông tin đặc thù và mô tả (`Description`). Thông báo `adminProdMsg` hiển thị chữ đỏ khi lỗi và chữ xanh lá khi thành công. Nút **Xóa sản phẩm** bật modal xác nhận trước khi xóa khỏi RAM và `Products.csv`.
+   - **Tab 2 - Cảnh báo Tồn kho & Cận date:** Bảng cảnh báo tồn kho dưới 5 món (`GetLowStockProducts(5)`), bảng lọc thực phẩm cận date hoặc quá hạn trước mốc ngày chỉ định (`GetExpiringFoodProducts`), tích hợp modal xác nhận trước khi xuất tiêu hủy hàng hết hạn.
    - **Tab 3 - Báo cáo Doanh thu & Thống kê:** 2 thẻ tổng quan (Tổng doanh thu, Tổng số đơn), bộ lọc đơn hàng theo khoảng ngày `[TuNgay, DenNgay]`, và bảng tra cứu toàn bộ đơn hàng của cửa hàng.
-   - **Tab 4 - Quản lý Tài khoản & Nạp ví:** Bảng danh sách toàn bộ người dùng và quản trị viên, biểu mẫu **Nạp tiền vào ví** trực tiếp cho khách hàng và lưu bền vững xuống `Accounts.csv`.
+   - **Tab 4 - Quản lý Tài khoản & Nạp ví:** Bảng danh sách toàn bộ người dùng và quản trị viên; biểu mẫu **Nạp tiền vào ví** trực tiếp (chặn `<= 0`, chặn tràn `Wallet::MAX_BALANCE`, hoàn tác trên RAM nếu ghi CSV thất bại); cùng khung **Yêu cầu nạp tiền đang chờ duyệt** dùng chung cho mọi Admin, hỗ trợ **Duyệt / Từ chối** và đồng bộ bền vững xuống `Data/DepositRequests.csv`.
 
 ---
 
 ## 🏆 V. Tổng Kết
 
 Dự án đã **hoàn thành 100% mục tiêu thiết kế và toàn bộ 4 tầng kiến trúc**:
-- Tầng 1: Database CSV (`DataManager`, `Accounts.csv`, `Products.csv`, `Orders.csv`)
+- Tầng 1: Database CSV (`DataManager`, `Accounts.csv`, `Products.csv`, `Orders.csv`, `DepositRequests.csv`)
 - Tầng 2: Data Access Layer (`HashTable`, `DLinkedList`, `ProductStorage`, `AccountStorage`, `OrderStorage`)
 - Tầng 3: Business Logic Layer (`AuthManager`, `ProductService`, `OrderManager`, `Cart`)
 - Tầng 4: Presentation Layer (`src/UI.cpp` bằng Dear ImGui + GLFW)
