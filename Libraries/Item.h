@@ -6,17 +6,6 @@
 using namespace std;
 
 // =================================================================
-//  ITEM: Cau truc thong tin vat pham don le
-// =================================================================
-struct Item {
-    string ItemID;
-    int Count;
-
-    Item(string id = "", int count = 0) : ItemID(id), Count(count) {}
-    ~Item() {}
-};
-
-// =================================================================
 //  SHOP ITEM: Mon hang tong quat trong Cua hang (Ke thua Entity)
 // =================================================================
 class ShopItem : public Entity {

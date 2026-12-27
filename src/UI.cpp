@@ -34,7 +34,6 @@
 #include "../Libraries/Trade.h"
 #include "../Libraries/Account.h"
 #include "../Libraries/Item.h"
-#include "../Libraries/Shop.h"
 #include "../Libraries/HashTable.h"
 #include "../Libraries/DLinkedList.h"
 #include "../Libraries/DataManager.h"
