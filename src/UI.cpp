@@ -790,14 +790,6 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
                 ImGui::EndTable();
             }
 
-            ImGui::Spacing();
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
-            if (ImGui::Button("DANG XUAT TAI KHOAN ADMIN", ImVec2(240, 34))) {
-                PerformLogout(authManager, productStorage, activeCart);
-            }
-            ImGui::PopStyleColor(2);
-
             ImGui::EndTabItem();
         }
 
@@ -1024,14 +1016,6 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
                 ImGui::EndTable();
             }
 
-            ImGui::Spacing();
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
-            if (ImGui::Button("DANG XUAT TAI KHOAN", ImVec2(220, 34))) {
-                PerformLogout(authManager, productStorage, activeCart);
-            }
-            ImGui::PopStyleColor(2);
-
             ImGui::EndTabItem();
         }
 
@@ -1163,18 +1147,6 @@ void RenderUserScreen(AuthManager& authManager, ProductStorage& productStorage, 
                     }
                 }
             }
-
-            ImGui::Spacing();
-            ImGui::Separator();
-            ImGui::Spacing();
-
-            // Nút đăng xuất trực tiếp tại trang tài khoản
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
-            if (ImGui::Button("DANG XUAT TAI KHOAN", ImVec2(220, 36))) {
-                PerformLogout(authManager, productStorage, activeCart);
-            }
-            ImGui::PopStyleColor(2);
 
             ImGui::EndTabItem();
         }
@@ -1431,14 +1403,6 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                 ImGui::EndTable();
             }
 
-            ImGui::Spacing();
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
-            if (ImGui::Button("DANG XUAT TAI KHOAN ADMIN", ImVec2(240, 34))) {
-                PerformLogout(authManager, productStorage, activeCart);
-            }
-            ImGui::PopStyleColor(2);
-
             ImGui::EndTabItem();
         }
 
@@ -1674,19 +1638,11 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                 ImGui::EndTable();
             }
 
-            ImGui::Spacing();
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
-            if (ImGui::Button("DANG XUAT TAI KHOAN ADMIN", ImVec2(240, 34))) {
-                PerformLogout(authManager, productStorage, activeCart);
-            }
-            ImGui::PopStyleColor(2);
-
             ImGui::EndTabItem();
         }
 
         // =========================================================
-        // TAB 4: QUẢN LÝ TÀI KHOẢN & NẠP VÍ TIỀN
+        // TAB 4: QUẢN LÝ TÀI KHOAN & NẠP VÍ TIỀN
         // =========================================================
         if (ImGui::BeginTabItem("  4. QUAN LY TAI KHOAN & NAP VI  ")) {
             ImGui::Spacing();
@@ -1877,14 +1833,6 @@ void RenderAdminScreen(AuthManager& authManager, ProductStorage& productStorage,
                 }
                 ImGui::EndTable();
             }
-
-            ImGui::Spacing();
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.25f, 0.25f, 1.0f));
-            if (ImGui::Button("DANG XUAT TAI KHOAN ADMIN", ImVec2(240, 34))) {
-                PerformLogout(authManager, productStorage, activeCart);
-            }
-            ImGui::PopStyleColor(2);
 
             ImGui::EndTabItem();
         }
